@@ -22,7 +22,7 @@ let recoveryMode = false;
 
 function freshState() {
   return {
-    cfg: { name: "Nexus Transport PR", address: "", phone: "", email: "", web: "", taxId: "", repName: "", logoDataUrl: "", mileRate: 2.25, taxRate: 0 },
+    cfg: { name: "Nexus Transport PRO", address: "", phone: "", email: "", web: "", taxId: "", repName: "", logoDataUrl: "", mileRate: 2.25, taxRate: 0 },
     clients: [], drivers: [], providers: [], vehicles: [], services: [], invoices: [], payments: [], cashflow: [], driverPayouts: [], retentionPayments: [], evidence: [], weeklyClosings: []
   };
 }
@@ -297,7 +297,7 @@ function actionBtns(key, id) { return `<div class="actions"><button class="miniB
 
 function render() {
   recomputeInvoicePaid();
-  renderOptions(); renderDashboard(); renderTables(); renderFinance(); renderConfig(); renderDispatch(); renderWeekly(); renderEvidence(); updateServiceQuote();
+  renderOptions(); renderDashboard(); renderTables(); renderFinance(); renderConfig(); renderDispatch(); renderWeekly(); renderEvidence(); updateServiceQuote(); renderPortalOptions();
 }
 function renderOptions() {
   options("sClient", state.clients, x => x.name); options("evService", state.services, x=>x.no+" · "+clientName(x.clientId));
@@ -329,7 +329,7 @@ function renderTables() {
   table("tblProviders", ["Nombre","% Ded.","Balance deducción","Teléfono","Acción"], state.providers.map(p=>[`<td>${escapeHtml(p.name)}</td>`,`<td>${num(p.pct)}%</td>`,`<td>${money(providerDeduction(p.id))}</td>`,`<td>${escapeHtml(p.phone)}</td>`,`<td>${actionBtns("providers",p.id)}</td>`]));
   table("tblVehicles", ["Unidad","Tablilla","VIN","Marbete","Estado","Acción"], state.vehicles.map(v=>[`<td>${escapeHtml(v.unit)}</td>`,`<td>${escapeHtml(v.plate)}</td>`,`<td>${escapeHtml(v.vin)}</td>`,`<td>${escapeHtml(v.exp||"")}</td>`,`<td>${escapeHtml(v.status)}</td>`,`<td>${actionBtns("vehicles",v.id)}</td>`]));
   table("tblServices", ["Fecha","No.","ID","Cliente","Chofer","Ruta","Millas","Total","Estado","Acción"], filteredServices().map(s=>[`<td>${escapeHtml(s.date||"")}</td>`,`<td>${escapeHtml(s.no)}</td>`,`<td><code>${escapeHtml(String(s.id).slice(-8))}</code></td>`,`<td>${escapeHtml(clientName(s.clientId))}</td>`,`<td>${escapeHtml(driverName(s.driverId))}</td>`,`<td><a class="routeLinkBtn" target="_blank" rel="noopener noreferrer" href="${mapUrl(s.origin,s.dest)}">${escapeHtml(s.origin)} → ${escapeHtml(s.dest)}</a></td>`,`<td><span class="badgeMiles">${milesLabel(s)}</span></td>`,`<td><strong>${money(serviceTotal(s))}</strong></td>`,`<td>${escapeHtml(s.status)}</td>`,`<td><div class="actions"><button class="miniBtn" data-map="${s.id}">Ver ruta</button><button class="miniBtn" data-miles="${s.id}">Editar millas</button><button class="miniBtn" data-invoice="${s.id}">Facturar</button><button class="miniBtn" data-edit="services:${s.id}">Editar</button><button class="miniBtn danger" data-del="services:${s.id}">Borrar</button></div></td>`]));
-  table("tblInvoices", ["Factura","Fecha","Cliente","Servicio","Total","Pagado","Balance","Estado","Acción"], state.invoices.map(i=>[`<td>${escapeHtml(i.no)}</td>`,`<td>${escapeHtml(i.date)}</td>`,`<td>${escapeHtml(clientName(i.clientId))}</td>`,`<td>${escapeHtml(find(state.services,i.serviceId)?.no||"")}</td>`,`<td>${money(i.total)}</td>`,`<td>${money(i.paid)}</td>`,`<td><strong>${money(invBalance(i))}</strong></td>`,`<td>${escapeHtml(i.status)}</td>`,`<td><div class="actions"><button class="miniBtn" data-pdfinv="${i.id}">PDF</button><button class="miniBtn danger" data-del="invoices:${i.id}">Borrar</button></div></td>`]));
+  table("tblInvoices", ["Factura","Fecha","Cliente","Servicio","Total","Pagado","Balance","Estado","Acción"], state.invoices.map(i=>[`<td>${escapeHtml(i.no)}</td>`,`<td>${escapeHtml(i.date)}</td>`,`<td>${escapeHtml(clientName(i.clientId))}</td>`,`<td>${escapeHtml(find(state.services,i.serviceId)?.no||"")}</td>`,`<td>${money(i.total)}</td>`,`<td>${money(i.paid)}</td>`,`<td><strong>${money(invBalance(i))}</strong></td>`,`<td>${escapeHtml(i.status)}</td>`,`<td><div class="actions"><button class="miniBtn" data-pdfinv="${i.id}">PDF</button>${state.cfg.paymentLink&&invBalance(i)>0?`<button class="miniBtn" data-paylink="${i.id}">Compartir cobro</button>`:""}<button class="miniBtn danger" data-del="invoices:${i.id}">Borrar</button></div></td>`]));
   table("tblPayments", ["Fecha","Factura","Cliente","Método","Monto"], state.payments.map(p=>{const i=find(state.invoices,p.invoiceId)||{};return [`<td>${escapeHtml(p.date)}</td>`,`<td>${escapeHtml(i.no||"")}</td>`,`<td>${escapeHtml(clientName(p.clientId))}</td>`,`<td>${escapeHtml(p.method)}</td>`,`<td><strong>${money(p.amount)}</strong></td>`]}));
   table("tblCashflow", ["Fecha","Tipo","Categoría","Detalle","Método","Monto","Acción"], state.cashflow.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(x=>[`<td>${escapeHtml(x.date)}</td>`,`<td>${escapeHtml(x.type)}</td>`,`<td>${escapeHtml(x.category)}</td>`,`<td>${escapeHtml(x.detail)}</td>`,`<td>${escapeHtml(x.method || "")}</td>`,`<td><strong>${money(x.amount)}</strong></td>`,`<td>${actionBtns("cashflow",x.id)}</td>`]));
 }
@@ -346,6 +346,7 @@ function renderConfig() {
   $("cfgRep") && ($("cfgRep").value = state.cfg.repName || "");
   $("cfgTaxRate") && ($("cfgTaxRate").value = state.cfg.taxRate || 0);
   $("cfgMile") && ($("cfgMile").value = state.cfg.mileRate || 0);
+  if($("cfgPaymentLink"))$("cfgPaymentLink").value=state.cfg.paymentLink||"";
   const prev = $("logoPreview");
   if (prev) prev.innerHTML = /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(state.cfg.logoDataUrl||"") ? `<img src="${state.cfg.logoDataUrl}" alt="Logo empresa">` : "Sin logo cargado";
 }
@@ -544,6 +545,7 @@ function bind() {
   $("btnClearCashflow").onclick = clearCashflowForm;
   $("formConfig").onsubmit = e => {
     e.preventDefault();
+    if($("cfgPaymentLink")?.value&&!safePaymentLink($("cfgPaymentLink").value))return alert("Usa un enlace HTTPS de buy.stripe.com.");
     state.cfg = {
       ...state.cfg,
       name: $("cfgName")?.value || "",
@@ -554,7 +556,7 @@ function bind() {
       taxId: $("cfgTaxId")?.value || "",
       repName: $("cfgRep")?.value || "",
       taxRate: num($("cfgTaxRate")?.value),
-      mileRate: num($("cfgMile")?.value)
+      mileRate: num($("cfgMile")?.value), paymentLink: safePaymentLink($("cfgPaymentLink")?.value||"")
     };
     save();
   };
@@ -709,7 +711,7 @@ function currentThursday(){const now=today();const day=new Date(now+"T12:00:00Z"
 function weeklyData(){
  const start=$("weekStart")?.value||currentThursday();const valid=/^\d{4}-\d{2}-\d{2}$/.test(start)&&new Date(start+"T12:00:00Z").getUTCDay()===4;
  if(!valid)return null;
- const end=shiftDay(start,6);const within=x=>x.date>=start&&x.date<=end;
+ const end=shiftDay(start,7);const within=x=>x.date>=start&&x.date<end;
  const services=state.services.filter(s=>within(s)&&serviceIsCommissionable(s));
  const billed=state.invoices.filter(within).reduce((a,x)=>a+num(x.total),0);
  const collected=state.payments.filter(within).reduce((a,x)=>a+num(x.amount),0);
@@ -727,10 +729,7 @@ function renderWeekly(){
  table("tblWeekDrivers",["Chofer","Servicios","Bruto","Retención","Neto devengado","Pagos del período"],w.drivers.map(d=>[d.name,d.services,money(d.gross),money(d.retention),money(d.net),money(d.paid)].map(v=>'<td>'+escapeHtml(v)+'</td>')));
  table("tblClosings",["Inicio","Fin","Cobrado","Caja neta","Guardado"],state.weeklyClosings.slice().reverse().map(x=>[x.start,x.end,money(x.collected),money(x.net),x.createdAt?.slice(0,10)].map(v=>'<td>'+escapeHtml(v)+'</td>')));
 }
-function renderEvidence(){
- if(!$("tblEvidence"))return;
- table("tblEvidence",["Servicio","Fecha","Recibido por","Constancia","Foto"],state.evidence.map(e=>['<td>'+escapeHtml(find(state.services,e.serviceId)?.no||"—")+'</td>','<td>'+escapeHtml(e.date)+'</td>','<td>'+escapeHtml(e.signer)+'</td>','<td>'+escapeHtml(e.note)+'</td>','<td>'+(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(e.photo||"")?'<img class="evidence-photo" alt="Evidencia" src="'+e.photo+'">':"—")+'</td>']));
-}
+function renderEvidence(){if(!$("tblEvidence"))return;const imageCell=(data,prefix,alt)=>typeof data==="string"&&data.startsWith(prefix)&&/^[A-Za-z0-9+/=]+$/.test(data.slice(prefix.length))?'<img class="evidence-photo" alt="'+alt+'" src="'+data+'">':"—";table("tblEvidence",["Servicio","Fecha","Recibido por","Constancia","Foto","Firma"],state.evidence.map(e=>[escapeHtml(find(state.services,e.serviceId)?.no||"—"),escapeHtml(e.date),escapeHtml(e.signer),escapeHtml(e.note),imageCell(e.photo,"data:image/jpeg;base64,","Foto"),imageCell(e.signature,"data:image/png;base64,","Firma electrónica")].map(x=>'<td>'+x+'</td>')));}
 async function compressPhoto(file){
  if(!file)return ""; if(!["image/jpeg","image/png","image/webp"].includes(file.type)||file.size>12*1024*1024)throw Error("Imagen inválida o mayor de 12 MB.");
  const image=await createImageBitmap(file);const scale=Math.min(1,900/Math.max(image.width,image.height));const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale));const ctx=canvas.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);image.close();const data=canvas.toDataURL("image/jpeg",.65);if(data.length>250000)throw Error("Imagen demasiado grande después de comprimir.");return data;
@@ -744,9 +743,40 @@ function bindModern(){
  $("btnWeekCurrent").onclick=()=>{$("weekStart").value=currentThursday();renderWeekly();};
  $("btnSaveClose").onclick=async()=>{const w=weeklyData();if(!w)return alert("Selecciona un jueves.");if(state.weeklyClosings.some(x=>x.start===w.start))return alert("Ya existe un cierre guardado para esa semana.");if(!confirm("Guardar instantánea del período "+w.start+" al "+w.end+"?"))return;state.weeklyClosings.push({...w,id:uid("close"),createdAt:stamp()});await save();};
  $("btnPrintClose").onclick=()=>{const w=weeklyData();if(!w)return alert("Selecciona un jueves.");const docp=new window.jspdf.jsPDF();addPdfHeader(docp,"Cierre semanal",w.start+" al "+w.end);docp.setFontSize(11);docp.text("Facturado: "+money(w.billed)+"   Cobrado: "+money(w.collected),14,55);docp.text("Entradas: "+money(w.inflow)+"   Salidas: "+money(w.outflow)+"   Neto: "+money(w.net),14,63);pdfTable(docp,["Chofer","Servicios","Bruto","Retenido","Neto","Pagado"],w.drivers.map(d=>[d.name,String(d.services),money(d.gross),money(d.retention),money(d.net),money(d.paid)]),14,75,[50,20,28,28,28,28]);addFooter(docp);docp.save("cierre-"+w.start+".pdf");};
- $("formEvidence").onsubmit=async e=>{e.preventDefault();const owner=currentUser?.id,serviceId=$("evService").value,signer=$("evSigner").value.trim(),note=$("evNote").value.trim(),button=e.currentTarget.querySelector("button[type=submit]");if(!owner||!find(state.services,serviceId)||!signer||!note)return;button.disabled=true;try{const photo=await compressPhoto($("evPhoto").files[0]);if(currentUser?.id!==owner)return;state.evidence.push({id:uid("ev"),serviceId,signer,note,photo,date:today(),createdAt:stamp()});$("formEvidence").reset();await save();}catch(err){alert(err.message||"No se pudo guardar la evidencia.");}finally{button.disabled=false;}};
+ $("formEvidence").onsubmit=async e=>{e.preventDefault();const owner=currentUser?.id,serviceId=$("evService").value,signer=$("evSigner").value.trim(),note=$("evNote").value.trim(),button=e.currentTarget.querySelector("button[type=submit]");if(!owner||!find(state.services,serviceId)||!signer||!note)return;button.disabled=true;try{const signature=readSignature();const photo=await compressPhoto($("evPhoto").files[0]);if(currentUser?.id!==owner)return;state.evidence.push({id:uid("ev"),serviceId,signer,note,photo,signature,consent:!!signature,date:today(),createdAt:stamp()});$("formEvidence").reset();clearSignature();await save();}catch(err){alert(err.message||"No se pudo guardar la evidencia.");}finally{button.disabled=false;}};
  document.body.addEventListener("click",async e=>{const btn=e.target.closest("button[data-dispatch]");if(!btn)return;const s=find(state.services,btn.dataset.dispatch);if(!s)return;const next=dispatchStates[dispatchStates.indexOf(dispatchStatus(s))+1];if(!next||next==="Cancelado")return;s.dispatchStatus=next;s.updatedAt=stamp();await save();});
 }
 
-bind(); bindModern(); render(); initSupabase();
+
+function safePaymentLink(raw){try{const u=new URL(raw);return u.protocol==="https:"&&u.hostname==="buy.stripe.com"&&!u.username&&!u.password?u.href:"";}catch{return "";}}
+let signatureInk=false,signing=false,signatureOwner=null,installPrompt=null,portalLoading=false,portalGeneration=0;
+function clearSignature(){const canvas=$("signaturePad");if(canvas)canvas.getContext("2d").clearRect(0,0,canvas.width,canvas.height);signatureInk=false;signing=false;signatureOwner=null;}
+function readSignature(){if(!signatureInk)return "";if(signatureOwner!==currentUser?.id)throw Error("Vuelve a capturar la firma.");if(!$("signatureConsent").checked)throw Error("Confirma el consentimiento de la persona que firma.");return $("signaturePad").toDataURL("image/png");}
+function bindSignature(){const canvas=$("signaturePad");const ctx=canvas.getContext("2d");ctx.strokeStyle="#173b3d";ctx.lineWidth=3;ctx.lineCap="round";ctx.lineJoin="round";const xy=e=>{const rect=canvas.getBoundingClientRect();return [(e.clientX-rect.left)*canvas.width/rect.width,(e.clientY-rect.top)*canvas.height/rect.height];};canvas.addEventListener("pointerdown",e=>{if(!currentUser||e.button>0)return;e.preventDefault();signing=true;signatureOwner=currentUser.id;canvas.setPointerCapture(e.pointerId);ctx.beginPath();ctx.moveTo(...xy(e));});canvas.addEventListener("pointermove",e=>{if(!signing)return;e.preventDefault();ctx.lineTo(...xy(e));ctx.stroke();signatureInk=true;});for(const ev of ["pointerup","pointercancel","lostpointercapture"])canvas.addEventListener(ev,()=>{signing=false;});$("btnClearSignature").onclick=clearSignature;}
+function renderPortalOptions(){if(!$("portalService"))return;options("portalService",state.services.filter(s=>!["Completado","Cancelado"].includes(dispatchStatus(s))),s=>s.no+" · "+clientName(s.clientId));}
+function portalMessage(t){$("portalAdminMsg").textContent=t;}
+async function refreshPortal(){
+ if(!currentUser||portalLoading||$("despacho").classList.contains("hidden"))return;
+ const owner=currentUser.id,token=++portalGeneration;portalLoading=true;
+ try{
+ const [a,e]=await Promise.all([supabase.from("transport_driver_assignments").select("service_id,service_number,driver_user_id,active,updated_at").eq("owner_id",owner).order("updated_at",{ascending:false}),supabase.from("transport_driver_events").select("service_id,driver_user_id,status,latitude,longitude,accuracy_m,created_at").eq("owner_id",owner).order("created_at",{ascending:false}).limit(100)]);
+ if(currentUser?.id!==owner||token!==portalGeneration)return;if(a.error||e.error)throw a.error||e.error;
+ table("tblPortalAssignments",["Orden","Cuenta del chofer","Estado","Acción"],(a.data||[]).map(x=>['<td>'+escapeHtml(x.service_number)+'</td>','<td><code>'+escapeHtml(x.driver_user_id)+'</code></td>','<td>'+(x.active?"Activa":"Revocada")+'</td>','<td>'+(x.active?'<button class="miniBtn danger" data-unassign="'+escapeHtml(x.service_id)+'">Revocar</button>':"—")+'</td>']));
+ $("portalEvents").replaceChildren();
+ const active=new Map((a.data||[]).filter(x=>x.active).map(x=>[x.service_id,x.driver_user_id]));
+ const relevant=(e.data||[]).filter(x=>active.get(x.service_id)===x.driver_user_id);
+ for(const x of relevant.slice(0,30)){const el=document.createElement("div");el.className="listItem";const desc=document.createElement("div");desc.textContent=(find(state.services,x.service_id)?.no||x.service_id)+" · "+x.status+" · "+new Date(x.created_at).toLocaleString("es-PR",{timeZone:"America/Puerto_Rico"});el.append(desc);if(x.latitude!=null&&x.longitude!=null){const l=document.createElement("a");l.textContent="Ver ubicación";l.href="https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(x.latitude+","+x.longitude);l.target="_blank";l.rel="noopener noreferrer";el.append(l);}if(x.status!=="Ubicación"&&find(state.services,x.service_id)){const b=document.createElement("button");b.className="miniBtn";b.textContent="Aplicar estado";b.onclick=async()=>{const s=find(state.services,x.service_id);if(currentUser?.id!==owner||!s||dispatchStatus(s)==="Cancelado")return;const latest=relevant.find(y=>y.service_id===x.service_id&&y.status!=="Ubicación");if(latest!==x)return portalMessage("Solo se permite aplicar el estado más reciente.");if(dispatchStates.indexOf(x.status)<dispatchStates.indexOf(dispatchStatus(s)))return portalMessage("No se retrocede una orden completada.");s.dispatchStatus=x.status;s.updatedAt=stamp();await save();portalMessage("Estado aplicado al registro de operación.");};el.append(b);}$("portalEvents").append(el);}
+ }catch(err){portalMessage("No se pudo actualizar el portal: "+err.message);}finally{portalLoading=false;}
+}
+function bindPro(){
+ bindSignature();
+ window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();installPrompt=e;});
+ $("btnInstallTransport").onclick=async()=>{if(installPrompt){await installPrompt.prompt();installPrompt=null;}else alert("En iPhone: Safari → Compartir → Agregar a pantalla de inicio. En Android/Chrome o computadora: menú del navegador → Instalar aplicación, si está disponible.");};
+ $("formDriverAccess").onsubmit=async e=>{e.preventDefault();const owner=currentUser?.id,s=find(state.services,$("portalService").value),driver=$("portalDriverId").value.trim();if(!owner||!s||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(driver)||driver===owner)return portalMessage("Selecciona una orden y un ID de cuenta válido.");if(!confirm("¿Compartir los datos de ruta de esta orden con la cuenta indicada?"))return;const {error}=await supabase.from("transport_driver_assignments").upsert({owner_id:owner,service_id:s.id,driver_user_id:driver,service_number:s.no,origin:s.origin,destination:s.dest,service_date:s.date,active:true,updated_at:stamp()},{onConflict:"owner_id,service_id"});portalMessage(error?"No se pudo asignar: "+error.message:"Orden asignada.");if(!error)await refreshPortal();};
+ document.body.addEventListener("click",async e=>{const btn=e.target.closest("button[data-unassign],button[data-paylink]");if(!btn)return;if(btn.dataset.unassign){if(!currentUser||!confirm("¿Revocar el acceso del chofer a esta orden?"))return;const {error}=await supabase.from("transport_driver_assignments").update({active:false,updated_at:stamp()}).eq("owner_id",currentUser.id).eq("service_id",btn.dataset.unassign);portalMessage(error?error.message:"Acceso revocado.");await refreshPortal();}else if(btn.dataset.paylink){const i=find(state.invoices,btn.dataset.paylink),link=safePaymentLink(state.cfg.paymentLink);if(!i||!link)return;const msg="Factura "+i.no+" · Balance "+money(invBalance(i))+" · Enlace de pago: "+link+" · Verifica el importe antes de pagar.";try{if(navigator.share)await navigator.share({text:msg});else{await navigator.clipboard.writeText(msg);alert("Enlace copiado. El cobro debe conciliarse manualmente.");}}catch(err){if(err.name!=="AbortError")alert(msg);}}});
+ document.querySelector('#tabs button[data-view="despacho"]').addEventListener("click",()=>setTimeout(refreshPortal,0));setInterval(()=>{if(!document.hidden)refreshPortal();},15000);
+ supabase.auth.onAuthStateChange((event)=>{if(event==="SIGNED_OUT"){clearSignature();portalGeneration++;$("tblPortalAssignments").replaceChildren();$("portalEvents").replaceChildren();}});
+}
+
+bind(); bindModern(); bindPro(); render(); initSupabase();
 if("serviceWorker" in navigator && location.protocol==="https:") navigator.serviceWorker.register("./transport-sw.js").catch(console.error);
