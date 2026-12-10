@@ -3,8 +3,9 @@ const supabase = createClient("https://puxzsxhrlghbzatzsiyg.supabase.co", "sb_pu
 const TABLE = "transport_workspace_state";
 const $ = id => document.getElementById(id);
 const money = n => Number(n || 0).toLocaleString("en-US", { style: "currency", currency: "USD" });
-const num = v => Number(v || 0);
-const today = () => new Date().toISOString().slice(0, 10);
+const num = v => Number.isFinite(Number(v)) ? Number(v) : 0;
+const cents = v => Math.round((num(v)+Number.EPSILON)*100)/100;
+const today = () => new Intl.DateTimeFormat("en-CA",{timeZone:"America/Puerto_Rico",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
 const stamp = () => new Date().toISOString();
 const uid = p => `${p}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
 
@@ -22,7 +23,7 @@ let recoveryMode = false;
 function freshState() {
   return {
     cfg: { name: "Nexus Transport PR", address: "", phone: "", email: "", web: "", taxId: "", repName: "", logoDataUrl: "", mileRate: 2.25, taxRate: 0 },
-    clients: [], drivers: [], providers: [], vehicles: [], services: [], invoices: [], payments: [], cashflow: [], driverPayouts: [], retentionPayments: [], evidence: []
+    clients: [], drivers: [], providers: [], vehicles: [], services: [], invoices: [], payments: [], cashflow: [], driverPayouts: [], retentionPayments: [], evidence: [], weeklyClosings: []
   };
 }
 function mergeState(raw) {
@@ -63,7 +64,7 @@ function normalizeOperationalState(data) {
     const service = data.services.find(s => s.id === inv.serviceId);
     if (service) {
       inv.clientId = service.clientId;
-      inv.total = Number(service.base || 0) + (Number(service.miles || 0) * Number(data.cfg?.mileRate || 0)) + Number(service.tolls || 0) + Number(service.expenses || 0);
+      if (!Number.isFinite(Number(inv.total))) inv.total = cents(num(service.base) + num(service.miles)*num(service.mileRate ?? data.cfg?.mileRate) + num(service.tolls) + num(service.expenses));
     }
   });
   return data;
@@ -214,7 +215,7 @@ async function save() { state = normalizeOperationalState(state); recomputeInvoi
 function countAll(s) { return ["clients","drivers","providers","vehicles","services","invoices","payments"].reduce((a,k)=>a+(s[k]?.length||0),0); }
 
 function find(arr, id) { return (arr || []).find(x => x.id === id); }
-function serviceTotal(s) { return num(s.base) + (num(s.miles) * num(state.cfg.mileRate)) + num(s.tolls) + num(s.expenses); }
+function serviceTotal(s) { return cents(num(s.base) + num(s.miles)*num(s.mileRate ?? state.cfg.mileRate) + num(s.tolls) + num(s.expenses)); }
 function milesLabel(s) { return `${num(s.miles).toFixed(2)} mi${s.milesVerified ? " · reales" : (s.routeAuto ? " · estimadas" : "")}`; }
 function invBalance(i) { return Math.max(0, num(i.total) - num(i.paid)); }
 function recomputeInvoicePaid() {
@@ -237,7 +238,7 @@ function filteredServices() {
     return (!q || text.includes(q)) && (!filters.from || s.date >= filters.from) && (!filters.to || s.date <= filters.to) && (!filters.status || s.status === filters.status);
   }).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
 }
-function nextNo(prefix, arr) { return `${prefix}-${String((arr?.length || 0) + 1).padStart(4, "0")}`; }
+function nextNo(prefix, arr) { const key = prefix==="SRV"?"serviceSequence":"invoiceSequence"; const max=Math.max(num(state.cfg[key]),0,...(arr||[]).map(x=>num(String(x.no||"").split("-").pop()))); state.cfg[key]=max+1; return prefix+"-"+String(max+1).padStart(4,"0"); }
 function options(id, arr, label, blank = "Seleccionar") {
   const el = $(id); if (!el) return;
   const value = el.value;
@@ -296,10 +297,10 @@ function actionBtns(key, id) { return `<div class="actions"><button class="miniB
 
 function render() {
   recomputeInvoicePaid();
-  renderOptions(); renderDashboard(); renderTables(); renderFinance(); renderConfig();
+  renderOptions(); renderDashboard(); renderTables(); renderFinance(); renderConfig(); renderDispatch(); renderWeekly(); renderEvidence(); updateServiceQuote();
 }
 function renderOptions() {
-  options("sClient", state.clients, x => x.name);
+  options("sClient", state.clients, x => x.name); options("evService", state.services, x=>x.no+" · "+clientName(x.clientId));
   options("sDriver", state.drivers.filter(x=>x.status!=="Inactivo"), x => x.name);
   options("sProvider", state.providers.filter(x=>x.status!=="Inactivo"), x => x.name, "Ninguno");
   options("sVehicle", state.vehicles.filter(x=>x.status!=="Inactivo"), x => `${x.unit || "Unidad"} ${x.plate || ""}`.trim(), "Ninguno");
@@ -318,7 +319,7 @@ function renderDashboard() {
   const cashOut = state.cashflow.filter(x=>x.type==="Gasto").reduce((a,x)=>a+num(x.amount),0);
   $("heroBalance").textContent = money(pending); $("heroOpen").textContent = `${state.invoices.filter(i=>invBalance(i)>0).length} facturas abiertas`;
   const cards = [["Facturado", billed], ["Cobrado", paid], ["Por cobrar", pending], ["A pagar choferes", driverDue], ["Servicios", state.services.length], ["Facturas", state.invoices.length], ["Caja neta", cashIn-cashOut], ["Retención retenida", driverBalances().reduce((a,d)=>a+d.heldRetention,0)]];
-  $("kpis").innerHTML = cards.map(([l,v]) => `<div class="kpi"><span>${l}</span><strong>${typeof v==="number" && l!=="Servicios" && l!=="Facturas" ? money(v) : v}</strong></div>`).join("");
+  $("kpis").innerHTML = cards.map(([l,v],i) => `<div class="kpi"><div class="metric-icon" aria-hidden="true">${["▤","↙","◷","↗","▣","#","◇","⊙"][i]}</div><span>${l}</span><strong>${typeof v==="number" && l!=="Servicios" && l!=="Facturas" ? money(v) : v}</strong></div>`).join("");
   table("tblRecent", ["Fecha","Servicio","Cliente","Ruta","Estado","Total"], filteredServices().slice(0,8).map(s=>[`<td>${s.date||""}</td>`,`<td>${s.no||""}</td>`,`<td>${clientName(s.clientId)}</td>`,`<td>${escapeHtml(s.origin)} → ${escapeHtml(s.dest)}</td>`,`<td>${s.status}</td>`,`<td><strong>${money(serviceTotal(s))}</strong></td>`]));
   $("driverSummary").innerHTML = driverBalances().length ? driverBalances().map(d=>`<div class="listItem"><div><strong>${escapeHtml(d.name)}</strong><span>${d.services} servicios · Bruto ${money(d.gross)} · Retenido ${money(d.heldRetention)}</span></div><strong>${money(d.payable)}</strong></div>`).join("") : `<p class="muted">Sin choferes.</p>`;
 }
@@ -418,6 +419,9 @@ function providerDeduction(providerId) { const p=find(state.providers,providerId
 
 function upsert(key, obj) { const arr = state[key]; const ix = arr.findIndex(x=>x.id===obj.id); ix >= 0 ? arr[ix] = obj : arr.push(obj); }
 function remove(key, id) {
+  if (key==="invoices" && state.payments.some(p=>p.invoiceId===id))return alert("No se puede borrar una factura con cobros.");
+  if(key==="services" && (state.invoices.some(i=>i.serviceId===id)||state.evidence.some(e=>e.serviceId===id)))return alert("Este servicio tiene documentos vinculados.");
+  const relation={clients:"clientId",drivers:"driverId",providers:"providerId",vehicles:"vehicleId"}[key]; if(relation&&state.services.some(s=>s[relation]===id))return alert("Registro vinculado a un servicio. No se permite borrar.");
   if (!confirm("¿Borrar registro?")) return;
   if (key === "payments") {
     const p = find(state.payments, id);
@@ -438,14 +442,14 @@ function remove(key, id) {
   if (key === "cashflow") {
     const cf = find(state.cashflow, id);
     if (cf?.locked) {
-      if (!confirm("Este movimiento viene de una factura/pago. Si lo borras, solo se elimina de caja, no del documento original. ¿Continuar?")) return;
+      return alert("Movimiento vinculado. Modifica el documento de origen para mantener la caja conciliada.");
     }
   }
   state[key] = state[key].filter(x=>x.id!==id);
   save();
 }
 function createInvoice(serviceId) {
-  const s = find(state.services, serviceId); if (!s) return alert("Selecciona un servicio.");
+  const s = find(state.services, serviceId); if (!s) return alert("Selecciona un servicio."); if(s.status==="Cancelado"||s.dispatchStatus==="Cancelado")return alert("No se puede facturar un servicio cancelado.");
   const exists = state.invoices.find(i => i.serviceId === serviceId); if (exists) return alert("Ese servicio ya tiene factura.");
   const total = serviceTotal(s);
   const inv = { id: uid("inv"), no: nextNo("INV", state.invoices), date: today(), serviceId: s.id, clientId: s.clientId, total, paid: 0, status: "Pendiente", createdAt: stamp() };
@@ -455,7 +459,7 @@ function registerPayment(e) {
   e.preventDefault(); const inv = find(state.invoices, $("payInvoice").value); if (!inv) return alert("Selecciona una factura.");
   const amount = num($("payAmount").value); if (amount <= 0) return alert("Monto inválido.");
   const balance = invBalance(inv);
-  const finalAmount = Math.min(amount, balance);
+  if (cents(amount)>cents(balance)) return alert("El cobro excede el balance de la factura."); const finalAmount = cents(amount);
   const pay = { id: uid("pay"), invoiceId: inv.id, clientId: inv.clientId, date: $("payDate").value || today(), method: $("payMethod").value, amount: finalAmount, createdAt: stamp() };
   const cfId = uid("cf");
   pay.cashflowId = cfId;
@@ -493,7 +497,7 @@ function payRetention(e) {
 function saveCashflow(e) {
   e.preventDefault();
   const id = $("cfId").value || uid("cf");
-  const old = find(state.cashflow, id) || {};
+  const old = find(state.cashflow, id) || {}; if(old.locked)return alert("Movimiento vinculado: no se permite editar directamente.");
   const cf = { ...old, id, date: $("cfDate").value || today(), type: $("cfType").value, category: $("cfCategory").value || "Ajuste manual", detail: $("cfDetail").value || "", method: $("cfMethod").value || "Operacional", amount: num($("cfAmount").value), updatedAt: stamp() };
   if (cf.amount <= 0) return alert("El monto debe ser mayor de cero.");
   upsert("cashflow", cf);
@@ -505,9 +509,9 @@ async function resetSystem() {
   if (!confirm("Confirmación final: esta acción no se puede deshacer.")) return;
   state = freshState();
   localSave();
-  await pushCloud();
+  const ok=await pushCloud();
   render();
-  alert("Sistema reiniciado.");
+  alert(ok?"Sistema reiniciado en Supabase.":"Cambios locales pendientes. No se confirmó el reinicio en Supabase.");
 }
 
 function bind() {
@@ -527,11 +531,11 @@ function bind() {
   $("btnOpenCurrentRoute")?.addEventListener("click", () => openMapForRoute($("sOrigin")?.value || "", $("sDest")?.value || ""));
   $("btnConfirmCurrentMiles")?.addEventListener("click", () => confirmCurrentFormMiles());
   $("sMiles")?.addEventListener("input", () => { $("sMiles").dataset.auto = "0"; });
-  $("formClient").onsubmit = e => { e.preventDefault(); upsert("clients", { id: $("cId").value || uid("cli"), name: $("cName").value, phone: $("cPhone").value, email: $("cEmail").value, city: $("cCity").value, address: $("cAddress").value }); e.target.reset(); save(); };
+  $("formClient").onsubmit = e => { e.preventDefault(); upsert("clients", { id: $("cId").value || uid("cli"), name: $("cName").value.trim(), mileRate: $("cMileRate").value===""?null:cents($("cMileRate").value), phone: $("cPhone").value, email: $("cEmail").value, city: $("cCity").value, address: $("cAddress").value }); e.target.reset(); save(); };
   $("formDriver").onsubmit = e => { e.preventDefault(); upsert("drivers", { id: $("dId").value || uid("drv"), name: $("dName").value, phone: $("dPhone").value, pct: num($("dPct").value), retention: num($("dRet").value), lic: $("dLic").value, status: $("dStatus").value }); e.target.reset(); $("dPct").value=70; $("dRet").value=10; save(); };
   $("formProvider").onsubmit = e => { e.preventDefault(); upsert("providers", { id: $("pId").value || uid("prov"), name: $("pName").value, pct: num($("pPct").value), phone: $("pPhone").value, status: $("pStatus").value }); e.target.reset(); $("pPct").value=10; save(); };
   $("formVehicle").onsubmit = e => { e.preventDefault(); upsert("vehicles", { id: $("vId").value || uid("veh"), unit: $("vUnit").value, plate: $("vPlate").value, vin: $("vVin").value, exp: $("vExp").value, status: $("vStatus").value }); e.target.reset(); save(); };
-  $("formService").onsubmit = e => { e.preventDefault(); updateRouteEstimate(true); const id = $("sId").value || uid("srv"); const old = find(state.services,id) || {}; const est = estimateRouteMiles($("sOrigin").value, $("sDest").value); const s = { ...old, id, no: old.no || nextNo("SRV", state.services), date: $("sDate").value || today(), clientId: $("sClient").value, driverId: $("sDriver").value, providerId: $("sProvider").value, vehicleId: $("sVehicle").value, origin: $("sOrigin").value, dest: $("sDest").value, type: $("sType").value, base: num($("sBase").value), miles: num($("sMiles").value), routeAuto: !!est.ok && $("sMiles")?.dataset.auto !== "0", milesVerified: $("sMiles")?.dataset.auto === "0" || !!old.milesVerified, routeNote: ($("sMiles")?.dataset.auto === "0") ? "Millas reales confirmadas manualmente desde Google Maps" : (est.ok ? est.message : "Millas manuales"), tolls: num($("sTolls").value), expenses: num($("sExpenses").value), status: $("sStatus").value, notes: $("sNotes").value, createdAt: old.createdAt || stamp(), updatedAt: stamp() }; upsert("services", s); const inv = state.invoices.find(i => i.serviceId === s.id); if (inv) { inv.total = serviceTotal(s); upsert("invoices", inv); recomputeInvoicePaid(); } e.target.reset(); $("sDate").value=today(); if($("sMiles")) { $("sMiles").dataset.auto="1"; } updateRouteEstimate(); save(); };
+  $("formService").onsubmit = e => { e.preventDefault(); updateRouteEstimate(true); const id = $("sId").value || uid("srv"); const old = find(state.services,id) || {}; if(state.invoices.some(i=>i.serviceId===id)) return alert("Anula primero la factura sin cobros para modificar esta orden."); const est = estimateRouteMiles($("sOrigin").value, $("sDest").value); const s = { ...old, id, no: old.no || nextNo("SRV", state.services), date: $("sDate").value || today(), clientId: $("sClient").value, driverId: $("sDriver").value, providerId: $("sProvider").value, vehicleId: $("sVehicle").value, origin: $("sOrigin").value, dest: $("sDest").value, type: $("sType").value, mileRate: effectiveFormRate(), dispatchStatus: $("sDispatch").value, base: num($("sBase").value), miles: num($("sMiles").value), routeAuto: !!est.ok && $("sMiles")?.dataset.auto !== "0", milesVerified: $("sMiles")?.dataset.auto === "0" || !!old.milesVerified, routeNote: ($("sMiles")?.dataset.auto === "0") ? "Millas reales confirmadas manualmente desde Google Maps" : (est.ok ? est.message : "Millas manuales"), tolls: num($("sTolls").value), expenses: num($("sExpenses").value), status: $("sStatus").value, notes: $("sNotes").value, createdAt: old.createdAt || stamp(), updatedAt: stamp() }; upsert("services", s); const inv = state.invoices.find(i => i.serviceId === s.id); if (inv) { inv.total = serviceTotal(s); upsert("invoices", inv); recomputeInvoicePaid(); } e.target.reset(); $("sDate").value=today(); if($("sMiles")) { $("sMiles").dataset.auto="1"; } updateRouteEstimate(); save(); };
   $("btnCreateInvoice").onclick = () => createInvoice($("invoiceService").value);
   $("formPayment").onsubmit = registerPayment;
   $("formRetention").onsubmit = payRetention;
@@ -565,10 +569,20 @@ function bind() {
   $("btnResetSystem") && ($("btnResetSystem").onclick = resetSystem);
   $("sDate").value = today(); $("payDate").value = today(); $("retDate").value = today(); $("cfDate").value = today();
 }
-function openView(id) { document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("active", b.dataset.view===id)); document.querySelectorAll(".view").forEach(v=>v.classList.toggle("hidden", v.id!==id)); const active=document.querySelector(`#tabs button[data-view="${id}"] span`); if($("pageTitle") && active) $("pageTitle").textContent=active.textContent; $("sidebar")?.classList.remove("open"); $("sidebarOverlay")?.classList.remove("open"); render(); }
-function edit(key,id) { const x = find(state[key], id); if (!x) return; const fill = pairs => pairs.forEach(([a,b]) => $(a).value = b ?? ""); if(key==="clients"){fill([["cId",id],["cName",x.name],["cPhone",x.phone],["cEmail",x.email],["cCity",x.city],["cAddress",x.address]]);openView("clientes");} if(key==="drivers"){fill([["dId",id],["dName",x.name],["dPhone",x.phone],["dPct",x.pct],["dRet",x.retention],["dLic",x.lic],["dStatus",x.status]]);openView("choferes");} if(key==="providers"){fill([["pId",id],["pName",x.name],["pPct",x.pct],["pPhone",x.phone],["pStatus",x.status]]);openView("proveedores");} if(key==="vehicles"){fill([["vId",id],["vUnit",x.unit],["vPlate",x.plate],["vVin",x.vin],["vExp",x.exp],["vStatus",x.status]]);openView("flota");} if(key==="services"){fill([["sId",id],["sDate",x.date],["sClient",x.clientId],["sDriver",x.driverId],["sProvider",x.providerId],["sVehicle",x.vehicleId],["sOrigin",x.origin],["sDest",x.dest],["sType",x.type],["sBase",x.base],["sMiles",x.miles],["sTolls",x.tolls],["sExpenses",x.expenses],["sStatus",x.status],["sNotes",x.notes]]); if($("sMiles")) $("sMiles").dataset.auto="0"; openView("servicios"); updateRouteEstimate(false);} if(key==="cashflow"){fill([["cfId",id],["cfDate",x.date],["cfType",x.type],["cfCategory",x.category],["cfMethod",x.method],["cfAmount",x.amount],["cfDetail",x.detail]]);openView("pagos");} }
-function backup() { const blob = new Blob([JSON.stringify(state,null,2)], {type:"application/json"}); const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `nexus-transport-backup-${today()}.json`; a.click(); URL.revokeObjectURL(a.href); }
-function importBackup(e) { const f=e.target.files[0]; if(!f)return; const r=new FileReader(); r.onload=()=>{ try{ state = mergeState(JSON.parse(r.result)); save(); alert("Backup importado."); }catch{ alert("Archivo inválido."); } }; r.readAsText(f); }
+function openView(id) { document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("active", b.dataset.view===id)); document.querySelectorAll(".view").forEach(v=>v.classList.toggle("hidden", v.id!==id)); const active=document.querySelector(`#tabs button[data-view="${id}"] span`); const filterBar=document.querySelector(".filters"); if(filterBar)filterBar.hidden=!["dashboard","servicios"].includes(id); document.querySelectorAll("#tabs button").forEach(b=>b.setAttribute("aria-current",b.dataset.view===id?"page":"false")); window.scrollTo(0,0); if($("pageTitle") && active) $("pageTitle").textContent=active.textContent; $("sidebar")?.classList.remove("open"); $("sidebarOverlay")?.classList.remove("open"); render(); }
+function edit(key,id) { const x = find(state[key], id); if (!x) return; const fill = pairs => pairs.forEach(([a,b]) => $(a).value = b ?? ""); if(key==="clients"){fill([["cId",id],["cName",x.name],["cPhone",x.phone],["cEmail",x.email],["cCity",x.city],["cAddress",x.address],["cMileRate",x.mileRate]]);openView("clientes");} if(key==="drivers"){fill([["dId",id],["dName",x.name],["dPhone",x.phone],["dPct",x.pct],["dRet",x.retention],["dLic",x.lic],["dStatus",x.status]]);openView("choferes");} if(key==="providers"){fill([["pId",id],["pName",x.name],["pPct",x.pct],["pPhone",x.phone],["pStatus",x.status]]);openView("proveedores");} if(key==="vehicles"){fill([["vId",id],["vUnit",x.unit],["vPlate",x.plate],["vVin",x.vin],["vExp",x.exp],["vStatus",x.status]]);openView("flota");} if(key==="services"){fill([["sId",id],["sDate",x.date],["sClient",x.clientId],["sDriver",x.driverId],["sProvider",x.providerId],["sVehicle",x.vehicleId],["sOrigin",x.origin],["sDest",x.dest],["sType",x.type],["sRate",x.mileRate??state.cfg.mileRate],["sDispatch",x.dispatchStatus||"Asignado"],["sBase",x.base],["sMiles",x.miles],["sTolls",x.tolls],["sExpenses",x.expenses],["sStatus",x.status],["sNotes",x.notes]]); if($("sMiles")) $("sMiles").dataset.auto="0"; openView("servicios"); updateRouteEstimate(false);} if(key==="cashflow"){fill([["cfId",id],["cfDate",x.date],["cfType",x.type],["cfCategory",x.category],["cfMethod",x.method],["cfAmount",x.amount],["cfDetail",x.detail]]);openView("pagos");} }
+function backup() { const blob = new Blob([JSON.stringify({format:"nexus-transport-supabase-v18",ownerId:currentUser?.id,state},null,2)], {type:"application/json"}); const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `nexus-transport-backup-${today()}.json`; a.click(); URL.revokeObjectURL(a.href); }
+async function importBackup(e) {
+  const f=e.target.files[0]; e.target.value=""; if(!f||!currentUser)return;
+  if(f.size>8*1024*1024)return alert("Respaldo demasiado grande.");
+  try{
+    const raw=JSON.parse(await f.text());
+    if(raw.format!=="nexus-transport-supabase-v18"||raw.ownerId!==currentUser.id||!raw.state||Array.isArray(raw.state))throw Error("Solo se aceptan respaldos V18 de esta cuenta. No se importan datos históricos.");
+    if(!confirm("Esto reemplaza el espacio de trabajo actual. ¿Restaurar respaldo V18?"))return;
+    backup(); state=mergeState(raw.state); await save();
+    alert(dirty?"Restauración local pendiente de sincronizar.":"Respaldo restaurado.");
+  }catch(error){alert(error.message||"Archivo inválido.");}
+}
 function seedDemo() { const c={id:uid("cli"),name:"Cliente Demo",phone:"787-000-0000",city:"San Juan"}; const d={id:uid("drv"),name:"Chofer Demo",phone:"787-000-0001",pct:70,retention:10,status:"Activo"}; const p={id:uid("prov"),name:"Proveedor Demo",pct:10,status:"Activo"}; const v={id:uid("veh"),unit:"Unidad 01",plate:"ABC-123",status:"Activo"}; state.clients.push(c); state.drivers.push(d); state.providers.push(p); state.vehicles.push(v); state.services.push({id:uid("srv"),no:nextNo("SRV",state.services),date:today(),clientId:c.id,driverId:d.id,providerId:p.id,vehicleId:v.id,origin:"San Juan",dest:"Ponce",type:"Grúa",base:250,miles:74.8,routeAuto:true,tolls:12,expenses:35,status:"Pendiente",notes:"Servicio demo"}); save(); }
 function exportCsv() { const rows = [["fecha","servicio","cliente","chofer","origen","destino","total","estado"], ...state.services.map(s=>[s.date,s.no,clientName(s.clientId),driverName(s.driverId),s.origin,s.dest,serviceTotal(s),s.status])]; const csv = rows.map(r=>r.map(v=>`"${String(v??"").replaceAll('"','""')}"`).join(",")).join("\n"); const blob=new Blob([csv],{type:"text/csv"}); const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=`servicios-${today()}.csv`; a.click(); URL.revokeObjectURL(a.href); }
 function pdfSafeName(text) { return String(text || "documento").replace(/[^a-z0-9_-]+/gi, "_").slice(0, 80); }
@@ -673,4 +687,64 @@ function pdfInvoice(id) {
 }
 
 state = normalizeOperationalState(state);
-bind(); render(); initSupabase();
+
+/* V18 Operations */
+const dispatchStates=["Asignado","En ruta","En sitio","En traslado","Completado","Cancelado"];
+function effectiveFormRate(){const client=find(state.clients,$("sClient")?.value); const explicit=$("sRate")?.value; return cents(explicit!==""&&explicit!=null?explicit:client?.mileRate??state.cfg.mileRate);}
+function updateServiceQuote(){if(!$("serviceQuote"))return; const rate=effectiveFormRate(); const total=cents(num($("sBase").value)+rate*num($("sMiles").value)+num($("sTolls").value)+num($("sExpenses").value)); $("serviceQuote").textContent="Tarifa "+money(rate)+"/mi · Total estimado "+money(total);}
+function dispatchStatus(s){return s.status==="Cancelado"?"Cancelado":dispatchStates.includes(s.dispatchStatus)?s.dispatchStatus:"Asignado";}
+function renderDispatch(){
+ if(!$("dispatchBoard"))return;
+ const rows=state.services.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+ const metric=(l,v)=>'<div class="kpi"><span>'+escapeHtml(l)+'</span><strong>'+escapeHtml(v)+'</strong></div>';
+ $("dispatchSummary").innerHTML=metric("Órdenes activas",rows.filter(s=>!["Completado","Cancelado"].includes(dispatchStatus(s))).length)+metric("Completadas",rows.filter(s=>dispatchStatus(s)==="Completado").length)+metric("Millas confirmadas",rows.filter(s=>s.milesVerified&&dispatchStatus(s)!=="Cancelado").reduce((a,s)=>a+num(s.miles),0).toFixed(1));
+ $("dispatchBoard").innerHTML=dispatchStates.map(st=>'<article class="dispatch-column"><h3>'+escapeHtml(st)+' · '+rows.filter(s=>dispatchStatus(s)===st).length+'</h3>'+rows.filter(s=>dispatchStatus(s)===st).map(s=>{
+ const next=dispatchStates[dispatchStates.indexOf(st)+1];
+ return '<div class="dispatch-card"><strong>'+escapeHtml(s.no)+' · '+escapeHtml(clientName(s.clientId))+'</strong><p>'+escapeHtml(s.origin)+' → '+escapeHtml(s.dest)+'</p><p>'+escapeHtml(driverName(s.driverId))+' · '+escapeHtml(s.date)+' · '+money(serviceTotal(s))+'</p><div class="actions"><button class="miniBtn" data-map="'+escapeHtml(s.id)+'">Ruta</button><button class="miniBtn" data-edit="services:'+escapeHtml(s.id)+'">Ver orden</button>'+(!["Completado","Cancelado"].includes(st)?'<button class="miniBtn" data-dispatch="'+escapeHtml(s.id)+'">→ '+escapeHtml(next)+'</button>':'')+'</div></div>';
+ }).join("")+'</article>').join("");
+}
+function shiftDay(date,days){const d=new Date(date+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10);}
+function currentThursday(){const now=today();const day=new Date(now+"T12:00:00Z").getUTCDay();return shiftDay(now,-((day+3)%7));}
+function weeklyData(){
+ const start=$("weekStart")?.value||currentThursday();const valid=/^\d{4}-\d{2}-\d{2}$/.test(start)&&new Date(start+"T12:00:00Z").getUTCDay()===4;
+ if(!valid)return null;
+ const end=shiftDay(start,6);const within=x=>x.date>=start&&x.date<=end;
+ const services=state.services.filter(s=>within(s)&&s.status!=="Cancelado");
+ const billed=state.invoices.filter(within).reduce((a,x)=>a+num(x.total),0);
+ const collected=state.payments.filter(within).reduce((a,x)=>a+num(x.amount),0);
+ const inflow=state.cashflow.filter(x=>within(x)&&x.type==="Ingreso").reduce((a,x)=>a+num(x.amount),0);
+ const outflow=state.cashflow.filter(x=>within(x)&&x.type==="Gasto").reduce((a,x)=>a+num(x.amount),0);
+ const drivers=state.drivers.map(d=>{const own=services.filter(s=>s.driverId===d.id);const gross=cents(own.reduce((a,s)=>a+serviceTotal(s)*num(s.driverPct??d.pct)/100,0));const retention=cents(own.reduce((a,s)=>a+serviceTotal(s)*num(s.driverPct??d.pct)/100*num(s.driverRetention??d.retention)/100,0));const paid=cents(state.driverPayouts.filter(x=>x.driverId===d.id&&within(x)).reduce((a,x)=>a+num(x.amount),0));return {name:d.name,services:own.length,gross,retention,net:cents(gross-retention),paid};});
+ return {start,end,billed:cents(billed),collected:cents(collected),inflow:cents(inflow),outflow:cents(outflow),net:cents(inflow-outflow),serviceCount:services.length,drivers};
+}
+function renderWeekly(){
+ if(!$("weekStart"))return; if(!$("weekStart").value)$("weekStart").value=currentThursday();
+ const w=weeklyData();
+ if(!w){$("weekEnd").value="";$("weekKpis").textContent="Selecciona una fecha que sea jueves.";$("tblWeekDrivers").innerHTML="";return;}
+ $("weekEnd").value=w.end;
+ $("weekKpis").innerHTML=[["Facturado",money(w.billed)],["Cobrado",money(w.collected)],["Salidas de caja",money(w.outflow)],["Caja neta",money(w.net)],["Servicios",w.serviceCount]].map(([l,v])=>'<div class="kpi"><span>'+l+'</span><strong>'+v+'</strong></div>').join("");
+ table("tblWeekDrivers",["Chofer","Servicios","Bruto","Retención","Neto devengado","Pagos del período"],w.drivers.map(d=>[d.name,d.services,money(d.gross),money(d.retention),money(d.net),money(d.paid)].map(v=>'<td>'+escapeHtml(v)+'</td>')));
+ table("tblClosings",["Inicio","Fin","Cobrado","Caja neta","Guardado"],state.weeklyClosings.slice().reverse().map(x=>[x.start,x.end,money(x.collected),money(x.net),x.createdAt?.slice(0,10)].map(v=>'<td>'+escapeHtml(v)+'</td>')));
+}
+function renderEvidence(){
+ if(!$("tblEvidence"))return;
+ table("tblEvidence",["Servicio","Fecha","Recibido por","Constancia","Foto"],state.evidence.map(e=>['<td>'+escapeHtml(find(state.services,e.serviceId)?.no||"—")+'</td>','<td>'+escapeHtml(e.date)+'</td>','<td>'+escapeHtml(e.signer)+'</td>','<td>'+escapeHtml(e.note)+'</td>','<td>'+(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(e.photo||"")?'<img class="evidence-photo" alt="Evidencia" src="'+e.photo+'">':"—")+'</td>']));
+}
+async function compressPhoto(file){
+ if(!file)return ""; if(!["image/jpeg","image/png","image/webp"].includes(file.type)||file.size>12*1024*1024)throw Error("Imagen inválida o mayor de 12 MB.");
+ const image=await createImageBitmap(file);const scale=Math.min(1,900/Math.max(image.width,image.height));const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale));const ctx=canvas.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);image.close();const data=canvas.toDataURL("image/jpeg",.65);if(data.length>250000)throw Error("Imagen demasiado grande después de comprimir.");return data;
+}
+function bindModern(){
+ ["sBase","sRate","sMiles","sTolls","sExpenses","sOrigin","sDest"].forEach(id=>$(id)?.addEventListener("input",updateServiceQuote));
+ $("sClient")?.addEventListener("change",()=>{$("sRate").value="";updateServiceQuote();});
+ ["dPct","dRet","pPct"].forEach(id=>{if($(id)){ $(id).min="0";$(id).max="100"; }});
+ ["sBase","sMiles","sTolls","sExpenses","payAmount","retAmount","cfAmount","cfgMile","cfgTaxRate"].forEach(id=>{if($(id))$(id).min="0";});
+ $("weekStart").value=currentThursday();$("weekStart").onchange=renderWeekly;
+ $("btnWeekCurrent").onclick=()=>{$("weekStart").value=currentThursday();renderWeekly();};
+ $("btnSaveClose").onclick=async()=>{const w=weeklyData();if(!w)return alert("Selecciona un jueves.");if(state.weeklyClosings.some(x=>x.start===w.start))return alert("Ya existe un cierre guardado para esa semana.");if(!confirm("Guardar instantánea del período "+w.start+" al "+w.end+"?"))return;state.weeklyClosings.push({...w,id:uid("close"),createdAt:stamp()});await save();};
+ $("btnPrintClose").onclick=()=>{const w=weeklyData();if(!w)return alert("Selecciona un jueves.");const docp=new window.jspdf.jsPDF();addPdfHeader(docp,"Cierre semanal",w.start+" al "+w.end);docp.setFontSize(11);docp.text("Facturado: "+money(w.billed)+"   Cobrado: "+money(w.collected),14,55);docp.text("Entradas: "+money(w.inflow)+"   Salidas: "+money(w.outflow)+"   Neto: "+money(w.net),14,63);pdfTable(docp,["Chofer","Servicios","Bruto","Retenido","Neto","Pagado"],w.drivers.map(d=>[d.name,String(d.services),money(d.gross),money(d.retention),money(d.net),money(d.paid)]),14,75,[50,20,28,28,28,28]);addFooter(docp);docp.save("cierre-"+w.start+".pdf");};
+ $("formEvidence").onsubmit=async e=>{e.preventDefault();const owner=currentUser?.id,serviceId=$("evService").value,signer=$("evSigner").value.trim(),note=$("evNote").value.trim(),button=e.currentTarget.querySelector("button[type=submit]");if(!owner||!find(state.services,serviceId)||!signer||!note)return;button.disabled=true;try{const photo=await compressPhoto($("evPhoto").files[0]);if(currentUser?.id!==owner)return;state.evidence.push({id:uid("ev"),serviceId,signer,note,photo,date:today(),createdAt:stamp()});$("formEvidence").reset();await save();}catch(err){alert(err.message||"No se pudo guardar la evidencia.");}finally{button.disabled=false;}};
+ document.body.addEventListener("click",async e=>{const btn=e.target.closest("button[data-dispatch]");if(!btn)return;const s=find(state.services,btn.dataset.dispatch);if(!s)return;const next=dispatchStates[dispatchStates.indexOf(dispatchStatus(s))+1];if(!next||next==="Cancelado")return;s.dispatchStatus=next;s.updatedAt=stamp();await save();});
+}
+
+bind(); bindModern(); render(); initSupabase();
