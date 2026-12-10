@@ -1,16 +1,6 @@
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
-import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, sendPasswordResetEmail, updateProfile } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
-import { getFirestore, doc, getDoc, setDoc, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
-
-const firebaseConfig = {
-  apiKey: "AIzaSyDGoSNKi1wapE1SpHxTc8wNZGGkJ2nQj7s",
-  authDomain: "nexus-transport-2887b.firebaseapp.com",
-  projectId: "nexus-transport-2887b",
-  storageBucket: "nexus-transport-2887b.firebasestorage.app",
-  messagingSenderId: "972915419764",
-  appId: "1:972915419764:web:7d61dfb03bbe56df867f21"
-};
-
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.102.0/+esm";
+const supabase = createClient("https://puxzsxhrlghbzatzsiyg.supabase.co", "sb_publishable_u0gjKD7XY4z5v5B1-vKFww_0EYGuX22", {auth:{storageKey:"nexus-transport-auth-v17",persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+const TABLE = "transport_workspace_state";
 const $ = id => document.getElementById(id);
 const money = n => Number(n || 0).toLocaleString("en-US", { style: "currency", currency: "USD" });
 const num = v => Number(v || 0);
@@ -20,13 +10,14 @@ const uid = p => `${p}_${Date.now().toString(36)}_${Math.random().toString(36).s
 
 let state = freshState();
 let filters = { q: "", from: "", to: "", status: "" };
-let db = null;
-let cloudRef = null;
-let unsubscribe = null;
-let saving = false;
-let cloudReady = false;
-let auth = null;
 let currentUser = null;
+let cloudReady = false;
+let revision = null;
+let dirty = false;
+let conflict = false;
+let generation = 0;
+let writeQueue = Promise.resolve();
+let recoveryMode = false;
 
 function freshState() {
   return {
@@ -77,137 +68,149 @@ function normalizeOperationalState(data) {
   });
   return data;
 }
-function localKey() { return currentUser?.uid ? `nexusTransportState_${currentUser.uid}` : "nexusTransportState_guest"; }
+function localKey() { return "nexusTransportSupabaseV17_" + (currentUser?.id || "guest"); }
 function localLoad() {
-  try { state = mergeState(JSON.parse(localStorage.getItem(localKey()) || "null")); } catch { state = freshState(); }
+  try {
+    const cached = JSON.parse(localStorage.getItem(localKey()) || "null");
+    if (cached && cached.state) {
+      state = mergeState(cached.state);
+      revision = cached.revision ?? null;
+      dirty = Boolean(cached.dirty);
+    } else { state = freshState(); revision = null; dirty = false; }
+  } catch { state = freshState(); revision = null; dirty = false; }
 }
-function localSave() { localStorage.setItem(localKey(), JSON.stringify(state)); }
-function setBadge(text, cls = "warn") { const b = $("syncBadge"); if (!b) return; b.className = `badge ${cls}`; b.textContent = text; $("systemState") && ($("systemState").textContent = text); }
-
+function localSave() {
+  if (!currentUser) return;
+  try { localStorage.setItem(localKey(), JSON.stringify({state,revision,dirty})); }
+  catch (error) { console.error(error); setBadge("Copia local no disponible; exporta un respaldo", "bad"); }
+}
+function setBadge(text, cls = "warn") {
+  const b = $("syncBadge"); if (b) { b.className = "badge " + cls; b.textContent = text; }
+  if ($("systemState")) $("systemState").textContent = text;
+}
 function showApp(isAuthed) {
-  const authScreen = $("authScreen");
-  const appShell = $("appShell");
-  if (authScreen) authScreen.classList.toggle("hidden", !!isAuthed);
-  if (appShell) appShell.classList.toggle("hidden", !isAuthed);
+  $("authScreen")?.classList.toggle("hidden", !!isAuthed);
+  $("appShell")?.classList.toggle("hidden", !isAuthed);
 }
 function setAuthMsg(text, cls = "") {
-  const el = $("authMsg");
-  if (!el) return;
-  el.textContent = text || "";
-  el.className = cls ? `auth-msg ${cls}` : "auth-msg";
+  const el = $("authMsg"); if (el) { el.textContent = text || ""; el.className = "auth-msg " + cls; }
 }
 function setUserUI(user) {
   const email = user?.email || "Usuario";
   if ($("userEmail")) $("userEmail").textContent = email;
   if ($("sideUserEmail")) $("sideUserEmail").textContent = email;
 }
+const authRedirect = () => location.origin + location.pathname;
 async function handleAuth(mode) {
-  const email = ($("authEmail")?.value || "").trim();
-  const password = $("authPassword")?.value || "";
-  const name = ($("authName")?.value || "").trim();
-  if (!email || !password) return setAuthMsg("Escribe email y contraseña.", "bad");
-  if (password.length < 6) return setAuthMsg("La contraseña debe tener mínimo 6 caracteres.", "bad");
+  const email = ($("authEmail")?.value || "").trim(), password = $("authPassword")?.value || "", name = ($("authName")?.value || "").trim();
+  if (password.length < (mode === "register" || recoveryMode ? 8 : 6)) return setAuthMsg("Verifica la longitud de la contraseña.", "bad");
   try {
-    setAuthMsg(mode === "register" ? "Creando cuenta..." : "Entrando...", "");
-    if (mode === "register") {
-      const cred = await createUserWithEmailAndPassword(auth, email, password);
-      if (name) await updateProfile(cred.user, { displayName: name });
-    } else {
-      await signInWithEmailAndPassword(auth, email, password);
+    if (recoveryMode) {
+      if (mode !== "login") return setAuthMsg("Escribe tu contraseña nueva y pulsa Entrar.", "bad");
+      const {error} = await supabase.auth.updateUser({password});
+      if (error) throw error;
+      recoveryMode = false;
+      await supabase.auth.signOut();
+      return setAuthMsg("Contraseña actualizada. Inicia sesión nuevamente.", "ok");
     }
-  } catch (err) {
-    console.error(err);
-    const code = String(err?.code || "");
-    const msg = code.includes("email-already-in-use") ? "Ese email ya tiene cuenta. Usa Entrar." :
-      code.includes("invalid-credential") || code.includes("wrong-password") ? "Email o contraseña incorrectos." :
-      code.includes("user-not-found") ? "No existe cuenta con ese email." :
-      code.includes("operation-not-allowed") ? "Activa Email/Password en Firebase Authentication." :
-      "No se pudo autenticar. Revisa Firebase Auth.";
-    setAuthMsg(msg, "bad");
-  }
+    if (!email) return setAuthMsg("Escribe tu correo electrónico.", "bad");
+    setAuthMsg("Conectando con Supabase...");
+    const {data,error} = mode === "register" ?
+      await supabase.auth.signUp({email,password,options:{data:{full_name:name},emailRedirectTo:authRedirect()}}) :
+      await supabase.auth.signInWithPassword({email,password});
+    if (error) throw error;
+    if (mode === "register" && !data.session) setAuthMsg("Revisa tu correo y confirma la cuenta para entrar.", "ok");
+  } catch(error) { console.error(error); setAuthMsg("No se pudo completar el acceso. " + (error.message || ""), "bad"); }
 }
 async function logout() {
-  try { await signOut(auth); setBadge("Sesión cerrada", "warn"); } catch (err) { console.error(err); }
+  if (dirty && !confirm("Hay cambios pendientes de sincronizar. Se conservarán en este dispositivo. ¿Cerrar sesión?")) return;
+  await writeQueue;
+  const {error} = await supabase.auth.signOut(); if(error) alert("No se pudo cerrar la sesión.");
 }
 async function resetPassword() {
   const email = ($("authEmail")?.value || "").trim();
   if (!email) return setAuthMsg("Escribe tu email para enviar recuperación.", "bad");
-  try { await sendPasswordResetEmail(auth, email); setAuthMsg("Correo de recuperación enviado.", "ok"); }
-  catch (err) { console.error(err); setAuthMsg("No se pudo enviar recuperación.", "bad"); }
+  const {error} = await supabase.auth.resetPasswordForEmail(email,{redirectTo:authRedirect()});
+  setAuthMsg(error ? "No se pudo enviar la recuperación." : "Si existe una cuenta, recibirás instrucciones por correo.",error?"bad":"ok");
 }
-
-async function initFirebase() {
+async function initSupabase() {
   showApp(false);
-  try {
-    const app = initializeApp(firebaseConfig);
-    auth = getAuth(app);
-    db = getFirestore(app);
-    onAuthStateChanged(auth, async user => {
-      currentUser = user || null;
-      if (!user) {
-        cloudReady = false;
-        cloudRef = null;
-        if (unsubscribe) { unsubscribe(); unsubscribe = null; }
-        state = freshState();
-        showApp(false);
-        setAuthMsg("Inicia sesión o crea una cuenta para cargar tus datos.", "");
-        return;
-      }
-      showApp(true);
-      setUserUI(user);
-      setBadge("Conectando", "warn");
-      localLoad();
-      render();
-      // Cada usuario escribe y lee SOLO su propio documento.
-      cloudRef = doc(db, "users", user.uid, "nexusTransport", "main");
-      cloudReady = true;
-      await pullCloud();
-      listenCloud();
-      setBadge("Sincronizado", "ok");
-    });
-  } catch (err) {
-    console.error("Firebase no disponible", err);
+  supabase.auth.onAuthStateChange((event,session) => {
+    if (event === "PASSWORD_RECOVERY") {
+      recoveryMode = true; ++generation; cloudReady = false; showApp(false); setAuthMsg("Escribe tu contraseña nueva y pulsa Entrar.", "ok"); return;
+    }
+    if (recoveryMode && session) return;
+    const next = session?.user || null;
+    if (next?.id === currentUser?.id && next && cloudReady) return;
+    const ticket = ++generation;
     cloudReady = false;
-    showApp(false);
-    setAuthMsg("Firebase no disponible. Verifica configuración y dominio autorizado.", "bad");
+    setTimeout(async () => {
+      if(ticket !== generation) return;
+      currentUser = next; conflict = false; revision = null; dirty = false; state = freshState();
+      if(!next) { recoveryMode = false; showApp(false); setAuthMsg("Inicia sesión o crea una cuenta para cargar tus datos."); return; }
+      setUserUI(next); localLoad(); setBadge("Conectando", "warn");
+      showApp(false); setAuthMsg("Cargando espacio de trabajo...");
+      const loaded = await pullCloud(ticket);
+      if(ticket !== generation) return;
+      showApp(true); render();
+      if(!loaded) { setBadge("Sin conexión: cambios quedan en este dispositivo", "bad"); return; }
+      if(dirty && !conflict) await pushCloud();
+    },0);
+  });
+}
+async function pullCloud(ticket = generation) {
+  const user = currentUser?.id; if(!user) return false;
+  try {
+    const {data,error} = await supabase.from(TABLE).select("state,revision").eq("owner_id",user).maybeSingle();
+    if (error) throw error;
+    if(ticket !== generation || currentUser?.id !== user) return false;
+    cloudReady = true;
+    const remote = data?.revision ?? null;
+    if (dirty && remote !== revision) {
+      conflict = true; setBadge("Conflicto: exporta tu respaldo antes de recargar", "bad"); return true;
+    }
+    if (!dirty) { state = data ? mergeState(data.state) : freshState(); revision = remote; conflict = false; localSave(); render(); }
+    setBadge(dirty ? "Cambios pendientes" : "Supabase conectado",dirty?"warn":"ok"); return true;
+  } catch (error) {
+    console.error(error); cloudReady = false; setBadge("Supabase no disponible", "bad"); return false;
   }
 }
-async function pullCloud() {
-  if (!cloudRef) return;
-  try {
-    const snap = await getDoc(cloudRef);
-    if (snap.exists()) {
-      const cloud = mergeState(snap.data().state || {});
-      const localHasData = countAll(state) > 0;
-      const cloudHasData = countAll(cloud) > 0;
-      state = cloudHasData ? cloud : state;
-      if (localHasData && !cloudHasData) await pushCloud();
-    } else {
-      await pushCloud();
-    }
-    localSave(); render();
-  } catch (err) { console.error(err); setBadge("Firebase bloqueado", "bad"); }
+function pushCloud() {
+  if (!currentUser) return Promise.resolve(false);
+  dirty = true; localSave();
+  const user = currentUser.id, ticket = generation;
+  writeQueue = writeQueue.catch(()=>false).then(async () => {
+    if(ticket !== generation || currentUser?.id !== user || conflict) return false;
+    if(!cloudReady) { setBadge("Cambios guardados localmente; sincronización pendiente","warn"); return false; }
+    const snapshot = JSON.parse(JSON.stringify(state));
+    try {
+      const request = revision === null ?
+        supabase.from(TABLE).insert({owner_id:user,state:snapshot}).select("revision").single() :
+        supabase.from(TABLE).update({state:snapshot}).eq("owner_id",user).eq("revision",revision).select("revision").maybeSingle();
+      const {data,error} = await request;
+      if(ticket !== generation || currentUser?.id !== user) return false;
+      if(error?.code === "23505" || (!error && !data)) {
+        conflict = true; setBadge("Conflicto: exporta tu respaldo antes de recargar","bad"); return false;
+      }
+      if(error) throw error;
+      revision = data.revision;
+      dirty = JSON.stringify(state) !== JSON.stringify(snapshot);
+      localSave(); setBadge(dirty?"Cambios pendientes":"Sincronizado con Supabase",dirty?"warn":"ok");
+      return true;
+    } catch(error) { console.error(error); cloudReady = false; localSave(); setBadge("Cambios locales; sincronización pendiente","bad"); return false; }
+  });
+  return writeQueue;
 }
-async function pushCloud() {
-  localSave();
-  if (!cloudRef || !cloudReady) return;
-  try {
-    saving = true;
-    await setDoc(cloudRef, { state, updatedAt: serverTimestamp() }, { merge: true });
-    setBadge("Sincronizado", "ok");
-  } catch (err) { console.error(err); setBadge("Firebase bloqueado", "bad"); }
-  finally { setTimeout(() => saving = false, 300); }
+async function syncNow() {
+  if (!currentUser) return alert("Inicia sesión primero.");
+  await writeQueue;
+  const ok = await pullCloud();
+  if (!ok) return alert("No se pudo conectar con Supabase.");
+  if (conflict) return alert("Hay cambios en otro dispositivo. Exporta tu respaldo local antes de resolver el conflicto. No se sobrescribió la nube.");
+  if(dirty) { if(await pushCloud()) alert("Sincronizado."); else alert("Cambios pendientes de sincronizar."); }
+  else alert("Datos actualizados desde Supabase.");
 }
-function listenCloud() {
-  if (!cloudRef) return;
-  if (unsubscribe) unsubscribe();
-  unsubscribe = onSnapshot(cloudRef, snap => {
-    if (saving || !snap.exists()) return;
-    state = mergeState(snap.data().state || {});
-    localSave(); render(); setBadge("Sincronizado", "ok");
-  }, err => { console.error(err); setBadge("Firebase bloqueado", "bad"); });
-}
-async function save() { state = normalizeOperationalState(state); recomputeInvoicePaid(); localSave(); await pushCloud(); render(); }
+async function save() { state = normalizeOperationalState(state); recomputeInvoicePaid(); await pushCloud(); render(); }
 function countAll(s) { return ["clients","drivers","providers","vehicles","services","invoices","payments"].reduce((a,k)=>a+(s[k]?.length||0),0); }
 
 function find(arr, id) { return (arr || []).find(x => x.id === id); }
@@ -498,7 +501,7 @@ function saveCashflow(e) {
 }
 function clearCashflowForm() { ["cfId","cfCategory","cfDetail"].forEach(id => $(id).value = ""); $("cfAmount").value = 0; $("cfDate").value = today(); $("cfType").value = "Ingreso"; $("cfMethod").value = "ATH Móvil"; }
 async function resetSystem() {
-  if (!confirm("Esto borrará TODO el sistema: clientes, servicios, facturas, cobros, pagos, caja y datos en Firebase. Haz backup antes. ¿Continuar?")) return;
+  if (!confirm("Esto borrará TODO el sistema: clientes, servicios, facturas, cobros, pagos, caja y datos en Supabase. Haz backup antes. ¿Continuar?")) return;
   if (!confirm("Confirmación final: esta acción no se puede deshacer.")) return;
   state = freshState();
   localSave();
@@ -518,7 +521,7 @@ function bind() {
   $("authPassword")?.addEventListener("keydown", e => { if (e.key === "Enter") handleAuth("login"); });
   $("btnFilter").onclick = () => { filters = { q: $("q").value.trim(), from: $("from").value, to: $("to").value, status: $("statusFilter").value }; render(); };
   $("btnClear").onclick = () => { ["q","from","to","statusFilter"].forEach(id=>$(id).value=""); filters = { q:"", from:"", to:"", status:"" }; render(); };
-  $("btnSync").onclick = async () => { if(!currentUser) return alert("Inicia sesión primero."); await pullCloud(); await pushCloud(); alert("Sincronización ejecutada."); };
+  $("btnSync").onclick = syncNow;
   fillPRPlaces();
   ["sOrigin","sDest"].forEach(id => $(id)?.addEventListener("input", () => updateRouteEstimate(false)));
   $("btnOpenCurrentRoute")?.addEventListener("click", () => openMapForRoute($("sOrigin")?.value || "", $("sDest")?.value || ""));
@@ -670,4 +673,4 @@ function pdfInvoice(id) {
 }
 
 state = normalizeOperationalState(state);
-bind(); render(); initFirebase();
+bind(); render(); initSupabase();
