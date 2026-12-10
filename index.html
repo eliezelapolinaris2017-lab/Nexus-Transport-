@@ -4,18 +4,18 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Nexus Transport PR</title>
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=18" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 </head>
 <body>
   <section id="authScreen" class="auth-screen">
     <div class="auth-card">
-      <div class="auth-logo">NT</div>
+      <div class="auth-logo">NT</div><div class="version-label">Transport · Business OS / V18</div>
       <h1>Nexus Transport PR</h1>
-      <p>Acceso privado. Cada usuario maneja su propia base de datos en la nube.</p>
+      <p>Tu centro de operaciones, facturación y control de transporte. Acceso privado en Supabase.</p>
       <label>Nombre de empresa o usuario<input id="authName" placeholder="Opcional"></label>
       <label>Email<input id="authEmail" type="email" autocomplete="email" placeholder="usuario@empresa.com"></label>
-      <label>Contraseña<input id="authPassword" type="password" autocomplete="current-password" placeholder="Mínimo 6 caracteres"></label>
+      <label>Contraseña<input id="authPassword" type="password" autocomplete="current-password" placeholder="Contraseña segura"></label>
       <div class="auth-actions">
         <button id="btnLogin" class="btn primary" type="button">Entrar</button>
         <button id="btnRegister" class="btn secondary" type="button">Crear cuenta</button>
@@ -31,23 +31,24 @@
         <div class="mark">NT</div>
         <div>
           <strong>Nexus Transport PR</strong>
-          <span>Centro operacional</span>
+          <span>Business OS · V18</span>
         </div>
       </div>
 
-      <nav id="tabs" class="side-nav">
-        <button class="active" data-view="dashboard"><span>Panel</span><small>Dashboard ejecutivo</small></button>
-        <button data-view="clientes"><span>Clientes</span><small>Cuentas y contactos</small></button>
-        <button data-view="choferes"><span>Choferes</span><small>Pagos y retenciones</small></button>
-        <button data-view="proveedores"><span>Proveedores</span><small>Deducciones</small></button>
-        <button data-view="flota"><span>Flota</span><small>Unidades y marbetes</small></button>
-        <button data-view="servicios"><span>Servicios</span><small>Órdenes y rutas</small></button>
-        <button data-view="facturacion"><span>Facturación</span><small>Crear y descargar</small></button>
-        <button data-view="cobros"><span>Cobros</span><small>ATH, cash y bancos</small></button>
-        <button data-view="pagos"><span>Pagos</span><small>Caja y choferes</small></button>
-        <button data-view="reportes"><span>Reportes</span><small>PDF, CSV y backup</small></button>
-        <button data-view="config"><span>Config</span><small>Empresa y sistema</small></button>
-      </nav>
+      <nav id="tabs" class="side-nav"><div class="nav-group">Dirección</div><button type="button" class="active" data-view="dashboard"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"/></svg><span>Panel ejecutivo</span><small>Indicadores de negocio</small></button>
+<div class="nav-group">Operaciones</div><button type="button"  data-view="despacho"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18v14H3z M8 9h8 M8 13h5"/></svg><span>Despacho</span><small>Control operacional</small></button>
+<button type="button"  data-view="servicios"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16 M4 12h16 M4 17h16"/></svg><span>Servicios</span><small>Órdenes y rutas</small></button>
+<div class="nav-group">Administración</div><button type="button"  data-view="clientes"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M17 8h5 M19.5 5.5v5"/></svg><span>Clientes</span><small>Cuentas y contactos</small></button>
+<button type="button"  data-view="choferes"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2"/></svg><span>Choferes</span><small>Comisiones y retención</small></button>
+<button type="button"  data-view="flota"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h12v11H3z M15 10h4l3 4v3h-7 M7 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4 M18 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4"/></svg><span>Flota</span><small>Unidades y marbetes</small></button>
+<button type="button"  data-view="proveedores"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8l9-5 9 5v10l-9 3-9-3z M3 8l9 5 9-5 M12 13v8"/></svg><span>Proveedores</span><small>Deducciones</small></button>
+<div class="nav-group">Finanzas</div><button type="button"  data-view="facturacion"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z M9 8h6 M9 12h6"/></svg><span>Facturación</span><small>Facturas y balances</small></button>
+<button type="button"  data-view="cobros"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18v14H3z M3 10h18 M7 15h4"/></svg><span>Cobros</span><small>Ingresos y recibos</small></button>
+<button type="button"  data-view="pagos"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18v14H3z M3 6V4h14v2 M17 12h4"/></svg><span>Pagos y caja</span><small>Movimientos financieros</small></button>
+<button type="button"  data-view="cierres"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v16H4z M8 3v4 M16 3v4 M4 10h16 M8 15l3 3 5-5"/></svg><span>Cierres semanales</span><small>Liquidaciones y reportes</small></button>
+<div class="nav-group">Control y configuración</div><button type="button"  data-view="evidencias"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18v14H3z M8 10a2 2 0 1 0 0-4 M3 18l6-6 4 4 3-3 5 5"/></svg><span>Evidencias</span><small>Fotos y constancia</small></button>
+<button type="button"  data-view="reportes"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v16H4z M8 16v-4 M12 16V8 M16 16v-6"/></svg><span>Reportes</span><small>PDF, CSV y respaldo</small></button>
+<button type="button"  data-view="config"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M12 2v3 M12 19v3 M2 12h3 M19 12h3"/></svg><span>Configuración</span><small>Empresa y tarifas</small></button></nav>
 
       <div class="side-footer">
         <span id="syncBadge" class="badge warn">Conectando...</span>
@@ -68,7 +69,7 @@
           </div>
         </div>
         <div class="top-actions">
-          <button class="btn ghost" data-go="servicios">Nuevo Servicio</button>
+          <button class="btn ghost" data-go="servicios">+ Nuevo Servicio</button>
           <span id="userEmail" class="user-pill">—</span>
           <button id="btnLogout" class="btn ghost">Salir</button>
           <button id="btnPdfExec" class="btn primary">PDF Ejecutivo</button>
@@ -76,7 +77,7 @@
       </header>
 
       <section class="filters">
-        <input id="q" placeholder="Buscar cliente, chofer, factura, ruta..." />
+        <input id="q" placeholder="Buscar servicio, cliente, chofer o ruta..." />
         <input id="from" type="date" />
         <input id="to" type="date" />
         <select id="statusFilter"><option value="">Todos los estados</option><option>Pendiente</option><option>Facturado</option><option>Parcial</option><option>Cobrado</option><option>Cancelado</option></select>
@@ -88,7 +89,7 @@
 
     <section id="dashboard" class="view">
       <div class="hero">
-        <div><p class="eyebrow">Centro ejecutivo</p><h1>Operación lista para cobrar, pagar y cerrar semana.</h1><p class="muted">El flujo trabaja completo: servicio → factura → cobro → caja → pago a chofer → retención.</p></div>
+        <div><p class="eyebrow">Centro ejecutivo</p><h1>Control total de tu operación.</h1><p class="muted">Administra servicios, millas, facturas, cobros y liquidaciones desde un solo lugar.</p></div>
         <div class="hero-card"><span>Balance por cobrar</span><strong id="heroBalance">$0.00</strong><small id="heroOpen">0 facturas abiertas</small></div>
       </div>
       <div class="quick-actions"><button class="soft-action" data-go="servicios">+ Nuevo servicio</button><button class="soft-action" data-go="facturacion">Generar factura</button><button class="soft-action" data-go="cobros">Registrar cobro</button><button class="soft-action" data-go="pagos">Ver pagos</button></div>
@@ -99,9 +100,10 @@
       </div>
     </section>
 
-    <section id="clientes" class="view hidden">
+    <section id="despacho" class="view hidden"><div class="head"><h2>Despacho en vivo</h2><button type="button" class="btn primary" data-go="servicios">+ Orden de servicio</button></div><p class="page-note">Actualiza el estado de cada orden desde el centro de despacho. Las ubicaciones se consultan en Google Maps; no se rastrea GPS en vivo.</p><div id="dispatchSummary" class="module-summary"></div><div id="dispatchBoard" class="dispatch-grid"></div></section>
+<section id="clientes" class="view hidden">
       <div class="head"><h2>Clientes</h2><button form="formClient" class="btn primary">Guardar</button></div>
-      <form id="formClient" class="form"><input type="hidden" id="cId"><label>Nombre<input id="cName" required></label><label>Teléfono<input id="cPhone"></label><label>Email<input id="cEmail" type="email"></label><label>Municipio<input id="cCity"></label><label class="wide">Dirección<input id="cAddress"></label></form>
+      <form id="formClient" class="form"><input type="hidden" id="cId"><label>Nombre<input id="cName" required></label><label>Teléfono<input id="cPhone"></label><label>Email<input id="cEmail" type="email"></label><label>Municipio<input id="cCity"></label><label>Tarifa por milla personalizada (opcional)<input id="cMileRate" type="number" step="0.01" min="0" placeholder="Tarifa general"></label><label class="wide">Dirección<input id="cAddress"></label></form>
       <div class="panel"><div class="table-wrap"><table id="tblClients"></table></div></div>
     </section>
 
@@ -126,7 +128,7 @@
     <section id="servicios" class="view hidden">
       <div class="head"><h2>Servicios</h2><button form="formService" class="btn primary">Guardar Servicio</button></div>
       <form id="formService" class="form">
-        <input type="hidden" id="sId"><label>Fecha<input id="sDate" type="date" required></label><label>Cliente<select id="sClient" required></select></label><label>Chofer<select id="sDriver" required></select></label><label>Proveedor<select id="sProvider"></select></label><label>Vehículo<select id="sVehicle"></select></label><label>Origen<input id="sOrigin" list="prPlaces" required placeholder="Ej. San Juan"></label><label>Destino<input id="sDest" list="prPlaces" required placeholder="Ej. Ponce"></label><label>Tipo<select id="sType"><option>Grúa</option><option>Transporte</option><option>Asistencia</option><option>Otro</option></select></label><label>Base $<input id="sBase" type="number" step="0.01" value="0"></label><label>Millas<input id="sMiles" type="number" step="0.01" value="0"></label><label>Peajes<input id="sTolls" type="number" step="0.01" value="0"></label><label>Gastos<input id="sExpenses" type="number" step="0.01" value="0"></label><label>Estado<select id="sStatus"><option>Pendiente</option><option>Facturado</option><option>Parcial</option><option>Cobrado</option><option>Cancelado</option></select></label><label class="wide">Notas<textarea id="sNotes"></textarea></label>
+        <input type="hidden" id="sId"><label>Fecha<input id="sDate" type="date" required></label><label>Cliente<select id="sClient" required></select></label><label>Chofer<select id="sDriver" required></select></label><label>Proveedor<select id="sProvider"></select></label><label>Vehículo<select id="sVehicle"></select></label><label>Origen<input id="sOrigin" list="prPlaces" required placeholder="Ej. San Juan"></label><label>Destino<input id="sDest" list="prPlaces" required placeholder="Ej. Ponce"></label><label>Tipo<select id="sType"><option>Grúa</option><option>Transporte</option><option>Asistencia</option><option>Otro</option></select></label><label>Tarifa por milla<input id="sRate" type="number" min="0" step="0.01" placeholder="Tarifa del cliente"></label><label>Base $<input id="sBase" type="number" step="0.01" value="0"></label><label>Millas<input id="sMiles" type="number" step="0.01" value="0"></label><label>Peajes<input id="sTolls" type="number" step="0.01" value="0"></label><label>Gastos<input id="sExpenses" type="number" step="0.01" value="0"></label><label>Estado<select id="sStatus"><option>Pendiente</option><option>Facturado</option><option>Parcial</option><option>Cobrado</option><option>Cancelado</option></select></label><label>Estado operacional<select id="sDispatch"><option>Asignado</option><option>En ruta</option><option>En sitio</option><option>En traslado</option><option>Completado</option><option>Cancelado</option></select></label><label class="wide">Notas<textarea id="sNotes"></textarea></label><div class="route-helper wide" id="serviceQuote">Total estimado: $0.00</div>
         <datalist id="prPlaces"></datalist>
         <div class="route-helper wide" id="routeHelper">Escribe origen y destino para calcular millas estimadas automáticamente.</div><div class="wide route-actions"><button id="btnOpenCurrentRoute" type="button" class="miniBtn">Ver ruta en Google Maps</button><button id="btnConfirmCurrentMiles" type="button" class="miniBtn">Confirmar millas reales</button></div>
       </form>
@@ -166,8 +168,10 @@
       </article>
     </section>
 
-    <section id="reportes" class="view hidden">
-      <div class="report-grid"><button id="pdfInvoices" class="report">PDF Reporte de Facturas</button><button id="pdfDrivers" class="report">PDF Reporte de Choferes</button><button id="exportCsv" class="report">Exportar CSV Servicios</button><button id="btnBackup" class="report">Backup JSON</button><label class="report file">Importar Backup<input id="fileImport" type="file" accept="application/json"></label><button id="btnDemo" class="report">Cargar Demo</button></div>
+    <section id="cierres" class="view hidden"><div class="head"><h2>Cierre semanal</h2><button id="btnSaveClose" class="btn primary" type="button">Guardar cierre</button></div><p class="page-note">Resumen contable de jueves a miércoles inclusive. El siguiente jueves abre un nuevo período. Los cierres guardados son instantáneas, no pagos automáticos.</p><div class="form mini"><label>Inicio (jueves)<input id="weekStart" type="date"></label><label>Hasta (miércoles)<input id="weekEnd" type="date" readonly></label><button class="btn secondary" id="btnWeekCurrent" type="button">Semana actual</button><button class="btn ghost" id="btnPrintClose" type="button">PDF del período</button></div><div id="weekKpis" class="module-summary"></div><div class="panel"><h2>Detalle por chofer</h2><div class="table-wrap"><table id="tblWeekDrivers"></table></div></div><div class="panel"><h2>Historial de cierres</h2><div class="table-wrap"><table id="tblClosings"></table></div></div></section>
+<section id="evidencias" class="view hidden"><div class="head"><h2>Evidencias de servicio</h2></div><p class="page-note">Añade una fotografía comprimida y una constancia escrita. La firma digital y los archivos de alta resolución requieren el módulo de almacenamiento dedicado.</p><form id="formEvidence" class="form"><label>Servicio<select id="evService" required></select></label><label>Nombre de quien recibe<input id="evSigner" required maxlength="100"></label><label>Foto (opcional)<input id="evPhoto" type="file" accept="image/jpeg,image/png,image/webp"></label><label class="wide">Constancia / notas<textarea id="evNote" required maxlength="1000"></textarea></label><button class="btn primary" type="submit">Guardar evidencia</button></form><div class="panel"><div class="table-wrap"><table id="tblEvidence"></table></div></div></section>
+<section id="reportes" class="view hidden">
+      <div class="report-grid"><button id="pdfInvoices" class="report">PDF Reporte de Facturas</button><button id="pdfDrivers" class="report">PDF Reporte de Choferes</button><button id="exportCsv" class="report">Exportar CSV Servicios</button><button id="btnBackup" class="report">Backup JSON</button><label class="report file">Restaurar respaldo V18<input id="fileImport" type="file" accept="application/json"></label><button id="btnDemo" class="report hidden" type="button">Cargar Demo</button></div>
     </section>
 
     <section id="config" class="view hidden">
@@ -193,6 +197,6 @@
       </main>
     </div>
   </div>
-  <script type="module" src="app.js?v=17-supabase"></script>
+  <script type="module" src="app.js?v=18"></script>
 </body>
 </html>
