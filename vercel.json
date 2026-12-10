@@ -1,0 +1,34 @@
+{
+  "cleanUrls": false,
+  "buildCommand": "mkdir -p public && cp index.html app.js styles.css workspaces.js driver.html driver.js transport-sw.js transport.webmanifest transport-icon.svg public/",
+  "outputDirectory": "public",
+  "ignoreCommand": "if [ \"$VERCEL_GIT_COMMIT_REF\" = \"revival/supabase\" ]; then exit 1; else exit 0; fi",
+  "headers": [
+    {
+      "source": "/transport-sw.js",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        }
+      ]
+    },
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        }
+      ]
+    }
+  ]
+}
