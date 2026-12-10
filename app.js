@@ -5,7 +5,7 @@ const $ = id => document.getElementById(id);
 const money = n => Number(n || 0).toLocaleString("en-US", { style: "currency", currency: "USD" });
 const num = v => Number.isFinite(Number(v)) ? Number(v) : 0;
 const cents = v => Math.round((num(v)+Number.EPSILON)*100)/100;
-const today = () => new Intl.DateTimeFormat("en-CA",{timeZone:"America/Puerto_Rico",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+const today = () => { const p=Object.fromEntries(new Intl.DateTimeFormat("en-US",{timeZone:"America/Puerto_Rico",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date()).map(x=>[x.type,x.value])); return p.year+"-"+p.month+"-"+p.day; };
 const stamp = () => new Date().toISOString();
 const uid = p => `${p}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
 
@@ -40,7 +40,7 @@ function normalizeOperationalState(data) {
     data[key] = data[key].map((row, index) => {
       const item = { ...(row || {}) };
       const prefix = key === "services" ? "srv" : key.slice(0, 3);
-      if (!item.id || seen.has(item.id)) {
+      if (!item.id || !/^[A-Za-z0-9_-]{1,100}$/.test(item.id) || seen.has(item.id)) {
         item.legacyId = item.id || "";
         item.id = `${prefix}_${Date.now().toString(36)}_${index}_${Math.random().toString(36).slice(2, 7)}`;
         item.migratedAt = new Date().toISOString();
@@ -226,7 +226,7 @@ function recomputeInvoicePaid() {
     if (s && s.status !== "Cancelado") { s.status = inv.status === "Pagada" ? "Cobrado" : (inv.status === "Parcial" ? "Parcial" : "Facturado"); }
   });
 }
-function serviceIsCommissionable(s) { return s && s.status !== "Cancelado"; }
+function serviceIsCommissionable(s) { return s && s.status !== "Cancelado" && s.dispatchStatus !== "Cancelado"; }
 function clientName(id) { return find(state.clients, id)?.name || "—"; }
 function driverName(id) { return find(state.drivers, id)?.name || "—"; }
 function providerName(id) { return find(state.providers, id)?.name || "—"; }
@@ -279,7 +279,7 @@ function updateRouteEstimate(force=false){
   if (!origin || !dest) { if(box) box.textContent = "Escribe origen y destino para calcular millas estimadas automáticamente."; return; }
   const est = estimateRouteMiles(origin, dest);
   if (box) box.textContent = est.message;
-  if (est.ok && ($("sMiles") && (force || num($("sMiles").value) === 0 || $("sMiles").dataset.auto === "1"))) {
+  if (est.ok && ($("sMiles") && ($("sMiles").dataset.auto !== "0" && (force || num($("sMiles").value) === 0 || $("sMiles").dataset.auto === "1")))) {
     $("sMiles").value = est.miles;
     $("sMiles").dataset.auto = "1";
   }
@@ -293,7 +293,7 @@ function table(id, headers, rows) {
   const el = $(id); if (!el) return;
   el.innerHTML = `<thead><tr>${headers.map(h=>`<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.length ? rows.map(r=>`<tr>${r.join("")}</tr>`).join("") : `<tr><td colspan="${headers.length}">Sin registros.</td></tr>`}</tbody>`;
 }
-function actionBtns(key, id) { return `<div class="actions"><button class="miniBtn" data-edit="${key}:${id}">Editar</button><button class="miniBtn danger" data-del="${key}:${id}">Borrar</button></div>`; }
+function actionBtns(key, id) { return `<div class="actions"><button class="miniBtn" data-edit="${escapeHtml(key)}:${escapeHtml(id)}">Editar</button><button class="miniBtn danger" data-del="${escapeHtml(key)}:${escapeHtml(id)}">Borrar</button></div>`; }
 
 function render() {
   recomputeInvoicePaid();
@@ -304,7 +304,7 @@ function renderOptions() {
   options("sDriver", state.drivers.filter(x=>x.status!=="Inactivo"), x => x.name);
   options("sProvider", state.providers.filter(x=>x.status!=="Inactivo"), x => x.name, "Ninguno");
   options("sVehicle", state.vehicles.filter(x=>x.status!=="Inactivo"), x => `${x.unit || "Unidad"} ${x.plate || ""}`.trim(), "Ninguno");
-  const pending = state.services.filter(s => !state.invoices.some(i => i.serviceId === s.id) && s.status !== "Cancelado");
+  const pending = state.services.filter(s => !state.invoices.some(i => i.serviceId === s.id) && serviceIsCommissionable(s));
   options("invoiceService", pending, x => `${x.no || "Servicio"} · ${clientName(x.clientId)} · ${money(serviceTotal(x))}`);
   const openInv = state.invoices.filter(i => invBalance(i) > 0);
   options("payInvoice", openInv, x => `${x.no} · ${clientName(x.clientId)} · Balance ${money(invBalance(x))}`);
@@ -320,18 +320,18 @@ function renderDashboard() {
   $("heroBalance").textContent = money(pending); $("heroOpen").textContent = `${state.invoices.filter(i=>invBalance(i)>0).length} facturas abiertas`;
   const cards = [["Facturado", billed], ["Cobrado", paid], ["Por cobrar", pending], ["A pagar choferes", driverDue], ["Servicios", state.services.length], ["Facturas", state.invoices.length], ["Caja neta", cashIn-cashOut], ["Retención retenida", driverBalances().reduce((a,d)=>a+d.heldRetention,0)]];
   $("kpis").innerHTML = cards.map(([l,v],i) => `<div class="kpi"><div class="metric-icon" aria-hidden="true">${["▤","↙","◷","↗","▣","#","◇","⊙"][i]}</div><span>${l}</span><strong>${typeof v==="number" && l!=="Servicios" && l!=="Facturas" ? money(v) : v}</strong></div>`).join("");
-  table("tblRecent", ["Fecha","Servicio","Cliente","Ruta","Estado","Total"], filteredServices().slice(0,8).map(s=>[`<td>${s.date||""}</td>`,`<td>${s.no||""}</td>`,`<td>${clientName(s.clientId)}</td>`,`<td>${escapeHtml(s.origin)} → ${escapeHtml(s.dest)}</td>`,`<td>${s.status}</td>`,`<td><strong>${money(serviceTotal(s))}</strong></td>`]));
+  table("tblRecent", ["Fecha","Servicio","Cliente","Ruta","Estado","Total"], filteredServices().slice(0,8).map(s=>[`<td>${escapeHtml(s.date||"")}</td>`,`<td>${escapeHtml(s.no||"")}</td>`,`<td>${escapeHtml(clientName(s.clientId))}</td>`,`<td>${escapeHtml(s.origin)} → ${escapeHtml(s.dest)}</td>`,`<td>${escapeHtml(s.status)}</td>`,`<td><strong>${money(serviceTotal(s))}</strong></td>`]));
   $("driverSummary").innerHTML = driverBalances().length ? driverBalances().map(d=>`<div class="listItem"><div><strong>${escapeHtml(d.name)}</strong><span>${d.services} servicios · Bruto ${money(d.gross)} · Retenido ${money(d.heldRetention)}</span></div><strong>${money(d.payable)}</strong></div>`).join("") : `<p class="muted">Sin choferes.</p>`;
 }
 function renderTables() {
   table("tblClients", ["Nombre","Teléfono","Municipio","Facturado","Balance","Acción"], state.clients.map(c=>{const inv=state.invoices.filter(i=>i.clientId===c.id);return [`<td>${escapeHtml(c.name)}</td>`,`<td>${escapeHtml(c.phone)}</td>`,`<td>${escapeHtml(c.city)}</td>`,`<td>${money(inv.reduce((a,i)=>a+num(i.total),0))}</td>`,`<td>${money(inv.reduce((a,i)=>a+invBalance(i),0))}</td>`,`<td>${actionBtns("clients",c.id)}</td>`]}));
   table("tblDrivers", ["Nombre","%","Ret.","Servicios","Bruto","Balance Neto","Retenido","Acción"], driverBalances().map(d=>[`<td>${escapeHtml(d.name)}</td>`,`<td>${d.pct}%</td>`,`<td>${d.retention}%</td>`,`<td><strong>${d.services}</strong></td>`,`<td>${money(d.gross)}</td>`,`<td><strong>${money(d.payable)}</strong></td>`,`<td>${money(d.heldRetention)}</td>`,`<td>${actionBtns("drivers",d.id)}</td>`]));
   table("tblProviders", ["Nombre","% Ded.","Balance deducción","Teléfono","Acción"], state.providers.map(p=>[`<td>${escapeHtml(p.name)}</td>`,`<td>${num(p.pct)}%</td>`,`<td>${money(providerDeduction(p.id))}</td>`,`<td>${escapeHtml(p.phone)}</td>`,`<td>${actionBtns("providers",p.id)}</td>`]));
-  table("tblVehicles", ["Unidad","Tablilla","VIN","Marbete","Estado","Acción"], state.vehicles.map(v=>[`<td>${escapeHtml(v.unit)}</td>`,`<td>${escapeHtml(v.plate)}</td>`,`<td>${escapeHtml(v.vin)}</td>`,`<td>${v.exp||""}</td>`,`<td>${v.status}</td>`,`<td>${actionBtns("vehicles",v.id)}</td>`]));
-  table("tblServices", ["Fecha","No.","ID","Cliente","Chofer","Ruta","Millas","Total","Estado","Acción"], filteredServices().map(s=>[`<td>${s.date||""}</td>`,`<td>${s.no}</td>`,`<td><code>${escapeHtml(String(s.id).slice(-8))}</code></td>`,`<td>${clientName(s.clientId)}</td>`,`<td>${driverName(s.driverId)}</td>`,`<td><a class="routeLinkBtn" target="_blank" href="${mapUrl(s.origin,s.dest)}">${escapeHtml(s.origin)} → ${escapeHtml(s.dest)}</a></td>`,`<td><span class="badgeMiles">${milesLabel(s)}</span></td>`,`<td><strong>${money(serviceTotal(s))}</strong></td>`,`<td>${s.status}</td>`,`<td><div class="actions"><button class="miniBtn" data-map="${s.id}">Ver ruta</button><button class="miniBtn" data-miles="${s.id}">Editar millas</button><button class="miniBtn" data-invoice="${s.id}">Facturar</button><button class="miniBtn" data-edit="services:${s.id}">Editar</button><button class="miniBtn danger" data-del="services:${s.id}">Borrar</button></div></td>`]));
-  table("tblInvoices", ["Factura","Fecha","Cliente","Servicio","Total","Pagado","Balance","Estado","Acción"], state.invoices.map(i=>[`<td>${i.no}</td>`,`<td>${i.date}</td>`,`<td>${clientName(i.clientId)}</td>`,`<td>${find(state.services,i.serviceId)?.no||""}</td>`,`<td>${money(i.total)}</td>`,`<td>${money(i.paid)}</td>`,`<td><strong>${money(invBalance(i))}</strong></td>`,`<td>${i.status}</td>`,`<td><div class="actions"><button class="miniBtn" data-pdfinv="${i.id}">PDF</button><button class="miniBtn danger" data-del="invoices:${i.id}">Borrar</button></div></td>`]));
-  table("tblPayments", ["Fecha","Factura","Cliente","Método","Monto"], state.payments.map(p=>{const i=find(state.invoices,p.invoiceId)||{};return [`<td>${p.date}</td>`,`<td>${i.no||""}</td>`,`<td>${clientName(p.clientId)}</td>`,`<td>${p.method}</td>`,`<td><strong>${money(p.amount)}</strong></td>`]}));
-  table("tblCashflow", ["Fecha","Tipo","Categoría","Detalle","Método","Monto","Acción"], state.cashflow.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(x=>[`<td>${x.date}</td>`,`<td>${x.type}</td>`,`<td>${escapeHtml(x.category)}</td>`,`<td>${escapeHtml(x.detail)}</td>`,`<td>${escapeHtml(x.method || "")}</td>`,`<td><strong>${money(x.amount)}</strong></td>`,`<td>${actionBtns("cashflow",x.id)}</td>`]));
+  table("tblVehicles", ["Unidad","Tablilla","VIN","Marbete","Estado","Acción"], state.vehicles.map(v=>[`<td>${escapeHtml(v.unit)}</td>`,`<td>${escapeHtml(v.plate)}</td>`,`<td>${escapeHtml(v.vin)}</td>`,`<td>${escapeHtml(v.exp||"")}</td>`,`<td>${escapeHtml(v.status)}</td>`,`<td>${actionBtns("vehicles",v.id)}</td>`]));
+  table("tblServices", ["Fecha","No.","ID","Cliente","Chofer","Ruta","Millas","Total","Estado","Acción"], filteredServices().map(s=>[`<td>${escapeHtml(s.date||"")}</td>`,`<td>${escapeHtml(s.no)}</td>`,`<td><code>${escapeHtml(String(s.id).slice(-8))}</code></td>`,`<td>${escapeHtml(clientName(s.clientId))}</td>`,`<td>${escapeHtml(driverName(s.driverId))}</td>`,`<td><a class="routeLinkBtn" target="_blank" rel="noopener noreferrer" href="${mapUrl(s.origin,s.dest)}">${escapeHtml(s.origin)} → ${escapeHtml(s.dest)}</a></td>`,`<td><span class="badgeMiles">${milesLabel(s)}</span></td>`,`<td><strong>${money(serviceTotal(s))}</strong></td>`,`<td>${escapeHtml(s.status)}</td>`,`<td><div class="actions"><button class="miniBtn" data-map="${s.id}">Ver ruta</button><button class="miniBtn" data-miles="${s.id}">Editar millas</button><button class="miniBtn" data-invoice="${s.id}">Facturar</button><button class="miniBtn" data-edit="services:${s.id}">Editar</button><button class="miniBtn danger" data-del="services:${s.id}">Borrar</button></div></td>`]));
+  table("tblInvoices", ["Factura","Fecha","Cliente","Servicio","Total","Pagado","Balance","Estado","Acción"], state.invoices.map(i=>[`<td>${escapeHtml(i.no)}</td>`,`<td>${escapeHtml(i.date)}</td>`,`<td>${escapeHtml(clientName(i.clientId))}</td>`,`<td>${escapeHtml(find(state.services,i.serviceId)?.no||"")}</td>`,`<td>${money(i.total)}</td>`,`<td>${money(i.paid)}</td>`,`<td><strong>${money(invBalance(i))}</strong></td>`,`<td>${escapeHtml(i.status)}</td>`,`<td><div class="actions"><button class="miniBtn" data-pdfinv="${i.id}">PDF</button><button class="miniBtn danger" data-del="invoices:${i.id}">Borrar</button></div></td>`]));
+  table("tblPayments", ["Fecha","Factura","Cliente","Método","Monto"], state.payments.map(p=>{const i=find(state.invoices,p.invoiceId)||{};return [`<td>${escapeHtml(p.date)}</td>`,`<td>${escapeHtml(i.no||"")}</td>`,`<td>${escapeHtml(clientName(p.clientId))}</td>`,`<td>${escapeHtml(p.method)}</td>`,`<td><strong>${money(p.amount)}</strong></td>`]}));
+  table("tblCashflow", ["Fecha","Tipo","Categoría","Detalle","Método","Monto","Acción"], state.cashflow.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(x=>[`<td>${escapeHtml(x.date)}</td>`,`<td>${escapeHtml(x.type)}</td>`,`<td>${escapeHtml(x.category)}</td>`,`<td>${escapeHtml(x.detail)}</td>`,`<td>${escapeHtml(x.method || "")}</td>`,`<td><strong>${money(x.amount)}</strong></td>`,`<td>${actionBtns("cashflow",x.id)}</td>`]));
 }
 function renderFinance() {
   $("driverPayments").innerHTML = driverBalances().length ? driverBalances().map(d=>`<div class="listItem"><div><strong>${escapeHtml(d.name)}</strong><span>${d.services} servicios por ID · Bruto ${money(d.gross)} · Retención ${money(d.heldRetention)} · Pagado ${money(d.paidOut)}</span></div><button class="miniBtn" data-paydriver="${d.id}">Pagar ${money(d.payable)}</button></div>`).join("") : `<p class="muted">Sin balances.</p>`;
@@ -347,7 +347,7 @@ function renderConfig() {
   $("cfgTaxRate") && ($("cfgTaxRate").value = state.cfg.taxRate || 0);
   $("cfgMile") && ($("cfgMile").value = state.cfg.mileRate || 0);
   const prev = $("logoPreview");
-  if (prev) prev.innerHTML = state.cfg.logoDataUrl ? `<img src="${state.cfg.logoDataUrl}" alt="Logo empresa">` : "Sin logo cargado";
+  if (prev) prev.innerHTML = /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(state.cfg.logoDataUrl||"") ? `<img src="${state.cfg.logoDataUrl}" alt="Logo empresa">` : "Sin logo cargado";
 }
 function mapUrl(origin, dest) { return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin||"")}&destination=${encodeURIComponent(dest||"")}`; }
 function openMapForRoute(origin, dest) {
@@ -357,6 +357,7 @@ function openMapForRoute(origin, dest) {
 function confirmRealMiles(serviceId) {
   const s = find(state.services, serviceId);
   if (!s) return alert("No encontré ese servicio.");
+  if(state.invoices.some(i=>i.serviceId===s.id))return alert("Anula primero la factura sin cobros para cambiar las millas.");
   openMapForRoute(s.origin, s.dest);
   const value = prompt(`Verifica la ruta en Google Maps y escribe las millas reales para ${s.no}:`, num(s.miles).toFixed(2));
   if (value === null) return;
@@ -395,8 +396,8 @@ function driverBalance(driverId) {
 
   // Comisión operacional por serviceId: NO agrupa por cliente, fecha, ruta ni factura.
   // Mismo cliente + mismo día + servicios diferentes = comisiones separadas.
-  const gross = related.reduce((a, s) => a + serviceTotal(s) * (num(d.pct) / 100), 0);
-  const retentionGross = gross * (num(d.retention) / 100);
+  const gross = cents(related.reduce((a,s)=>a+serviceTotal(s)*num(s.driverPct??d.pct)/100,0));
+  const retentionGross = cents(related.reduce((a,s)=>a+serviceTotal(s)*num(s.driverPct??d.pct)/100*num(s.driverRetention??d.retention)/100,0));
   const paidOut = state.driverPayouts.filter(x => x.driverId === driverId).reduce((a,x)=>a+num(x.amount),0);
   const retPaid = state.retentionPayments.filter(x => x.driverId === driverId).reduce((a,x)=>a+num(x.amount),0);
   const payable = Math.max(0, gross - retentionGross - paidOut);
@@ -415,7 +416,7 @@ function driverBalance(driverId) {
   };
 }
 function driverBalances(){ return state.drivers.map(d => driverBalance(d.id)); }
-function providerDeduction(providerId) { const p=find(state.providers,providerId)||{}; return state.services.filter(s=>s.providerId===providerId && serviceIsCommissionable(s)).reduce((a,s)=>a+serviceTotal(s)*(num(p.pct)/100),0); }
+function providerDeduction(providerId) { const p=find(state.providers,providerId)||{}; return state.services.filter(s=>s.providerId===providerId && serviceIsCommissionable(s)).reduce((a,s)=>a+serviceTotal(s)*(num(s.providerPct??p.pct)/100),0); }
 
 function upsert(key, obj) { const arr = state[key]; const ix = arr.findIndex(x=>x.id===obj.id); ix >= 0 ? arr[ix] = obj : arr.push(obj); }
 function remove(key, id) {
@@ -535,7 +536,7 @@ function bind() {
   $("formDriver").onsubmit = e => { e.preventDefault(); upsert("drivers", { id: $("dId").value || uid("drv"), name: $("dName").value, phone: $("dPhone").value, pct: num($("dPct").value), retention: num($("dRet").value), lic: $("dLic").value, status: $("dStatus").value }); e.target.reset(); $("dPct").value=70; $("dRet").value=10; save(); };
   $("formProvider").onsubmit = e => { e.preventDefault(); upsert("providers", { id: $("pId").value || uid("prov"), name: $("pName").value, pct: num($("pPct").value), phone: $("pPhone").value, status: $("pStatus").value }); e.target.reset(); $("pPct").value=10; save(); };
   $("formVehicle").onsubmit = e => { e.preventDefault(); upsert("vehicles", { id: $("vId").value || uid("veh"), unit: $("vUnit").value, plate: $("vPlate").value, vin: $("vVin").value, exp: $("vExp").value, status: $("vStatus").value }); e.target.reset(); save(); };
-  $("formService").onsubmit = e => { e.preventDefault(); updateRouteEstimate(true); const id = $("sId").value || uid("srv"); const old = find(state.services,id) || {}; if(state.invoices.some(i=>i.serviceId===id)) return alert("Anula primero la factura sin cobros para modificar esta orden."); const est = estimateRouteMiles($("sOrigin").value, $("sDest").value); const s = { ...old, id, no: old.no || nextNo("SRV", state.services), date: $("sDate").value || today(), clientId: $("sClient").value, driverId: $("sDriver").value, providerId: $("sProvider").value, vehicleId: $("sVehicle").value, origin: $("sOrigin").value, dest: $("sDest").value, type: $("sType").value, mileRate: effectiveFormRate(), dispatchStatus: $("sDispatch").value, base: num($("sBase").value), miles: num($("sMiles").value), routeAuto: !!est.ok && $("sMiles")?.dataset.auto !== "0", milesVerified: $("sMiles")?.dataset.auto === "0" || !!old.milesVerified, routeNote: ($("sMiles")?.dataset.auto === "0") ? "Millas reales confirmadas manualmente desde Google Maps" : (est.ok ? est.message : "Millas manuales"), tolls: num($("sTolls").value), expenses: num($("sExpenses").value), status: $("sStatus").value, notes: $("sNotes").value, createdAt: old.createdAt || stamp(), updatedAt: stamp() }; upsert("services", s); const inv = state.invoices.find(i => i.serviceId === s.id); if (inv) { inv.total = serviceTotal(s); upsert("invoices", inv); recomputeInvoicePaid(); } e.target.reset(); $("sDate").value=today(); if($("sMiles")) { $("sMiles").dataset.auto="1"; } updateRouteEstimate(); save(); };
+  $("formService").onsubmit = e => { e.preventDefault(); updateRouteEstimate(true); const id = $("sId").value || uid("srv"); const old = find(state.services,id) || {}; if(state.invoices.some(i=>i.serviceId===id)) return alert("Anula primero la factura sin cobros para modificar esta orden."); const est = estimateRouteMiles($("sOrigin").value, $("sDest").value); const s = { ...old, id, no: old.no || nextNo("SRV", state.services), date: $("sDate").value || today(), clientId: $("sClient").value, driverId: $("sDriver").value, providerId: $("sProvider").value, vehicleId: $("sVehicle").value, origin: $("sOrigin").value, dest: $("sDest").value, type: $("sType").value, mileRate: effectiveFormRate(), driverPct: old.driverId===$("sDriver").value && old.driverPct!=null?old.driverPct:num(find(state.drivers,$("sDriver").value)?.pct), driverRetention: old.driverId===$("sDriver").value&&old.driverRetention!=null?old.driverRetention:num(find(state.drivers,$("sDriver").value)?.retention), providerPct:old.providerId===$("sProvider").value&&old.providerPct!=null?old.providerPct:num(find(state.providers,$("sProvider").value)?.pct), dispatchStatus: $("sStatus").value==="Cancelado"?"Cancelado":$("sDispatch").value, base: num($("sBase").value), miles: num($("sMiles").value), routeAuto: !!est.ok && $("sMiles")?.dataset.auto !== "0", milesVerified: $("sMiles")?.dataset.auto === "0" || !!old.milesVerified, routeNote: ($("sMiles")?.dataset.auto === "0") ? "Millas reales confirmadas manualmente desde Google Maps" : (est.ok ? est.message : "Millas manuales"), tolls: num($("sTolls").value), expenses: num($("sExpenses").value), status: $("sStatus").value, notes: $("sNotes").value, createdAt: old.createdAt || stamp(), updatedAt: stamp() }; upsert("services", s); const inv = state.invoices.find(i => i.serviceId === s.id); if (inv) { inv.total = serviceTotal(s); upsert("invoices", inv); recomputeInvoicePaid(); } e.target.reset(); $("sDate").value=today(); if($("sMiles")) { $("sMiles").dataset.auto="1"; } updateRouteEstimate(); save(); };
   $("btnCreateInvoice").onclick = () => createInvoice($("invoiceService").value);
   $("formPayment").onsubmit = registerPayment;
   $("formRetention").onsubmit = payRetention;
@@ -558,7 +559,7 @@ function bind() {
     save();
   };
   $("cfgLogo") && ($("cfgLogo").onchange = e => {
-    const file = e.target.files?.[0]; if (!file) return;
+    const file = e.target.files?.[0]; if (!file) return; if(!["image/png","image/jpeg"].includes(file.type)||file.size>500000)return alert("Selecciona un logo PNG/JPG de hasta 500 KB.");
     const reader = new FileReader();
     reader.onload = () => { state.cfg.logoDataUrl = String(reader.result || ""); save(); };
     reader.readAsDataURL(file);
@@ -709,7 +710,7 @@ function weeklyData(){
  const start=$("weekStart")?.value||currentThursday();const valid=/^\d{4}-\d{2}-\d{2}$/.test(start)&&new Date(start+"T12:00:00Z").getUTCDay()===4;
  if(!valid)return null;
  const end=shiftDay(start,6);const within=x=>x.date>=start&&x.date<=end;
- const services=state.services.filter(s=>within(s)&&s.status!=="Cancelado");
+ const services=state.services.filter(s=>within(s)&&serviceIsCommissionable(s));
  const billed=state.invoices.filter(within).reduce((a,x)=>a+num(x.total),0);
  const collected=state.payments.filter(within).reduce((a,x)=>a+num(x.amount),0);
  const inflow=state.cashflow.filter(x=>within(x)&&x.type==="Ingreso").reduce((a,x)=>a+num(x.amount),0);
@@ -748,3 +749,4 @@ function bindModern(){
 }
 
 bind(); bindModern(); render(); initSupabase();
+if("serviceWorker" in navigator && location.protocol==="https:") navigator.serviceWorker.register("./transport-sw.js").catch(console.error);
