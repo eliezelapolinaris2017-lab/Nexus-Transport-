@@ -3,15 +3,15 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Nexus Transport PR</title>
-  <link rel="stylesheet" href="styles.css?v=18" />
+  <title>Nexus Transport PROO</title><meta name="theme-color" content="#173b3d"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="manifest" href="./transport.webmanifest"><link rel="icon" href="./transport-icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css?v=19" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 </head>
 <body>
   <section id="authScreen" class="auth-screen">
     <div class="auth-card">
-      <div class="auth-logo">NT</div><div class="version-label">Transport · Business OS / V18</div>
-      <h1>Nexus Transport PR</h1>
+      <div class="auth-logo">NT</div><div class="version-label">Transport · Business OS / V19</div>
+      <h1>Nexus Transport PRO</h1>
       <p>Tu centro de operaciones, facturación y control de transporte. Acceso privado en Supabase.</p>
       <label>Nombre de empresa o usuario<input id="authName" placeholder="Opcional"></label>
       <label>Email<input id="authEmail" type="email" autocomplete="email" placeholder="usuario@empresa.com"></label>
@@ -20,7 +20,7 @@
         <button id="btnLogin" class="btn primary" type="button">Entrar</button>
         <button id="btnRegister" class="btn secondary" type="button">Crear cuenta</button>
       </div>
-      <button id="btnResetPass" class="link-btn" type="button">Recuperar contraseña</button>
+      <a class="link-btn" href="./driver.html">Acceso de choferes</a><button id="btnResetPass" class="link-btn" type="button">Recuperar contraseña</button>
       <div id="authMsg" class="auth-msg"></div>
     </div>
   </section>
@@ -30,8 +30,8 @@
       <div class="side-brand">
         <div class="mark">NT</div>
         <div>
-          <strong>Nexus Transport PR</strong>
-          <span>Business OS · V18</span>
+          <strong>Nexus Transport PRO</strong>
+          <span>Business OS · V19</span>
         </div>
       </div>
 
@@ -100,7 +100,7 @@
       </div>
     </section>
 
-    <section id="despacho" class="view hidden"><div class="head"><h2>Despacho en vivo</h2><button type="button" class="btn primary" data-go="servicios">+ Orden de servicio</button></div><p class="page-note">Actualiza el estado de cada orden desde el centro de despacho. Las ubicaciones se consultan en Google Maps; no se rastrea GPS en vivo.</p><div id="dispatchSummary" class="module-summary"></div><div id="dispatchBoard" class="dispatch-grid"></div></section>
+    <section id="despacho" class="view hidden"><div class="head"><h2>Centro de despacho</h2><button type="button" class="btn primary" data-go="servicios">+ Orden de servicio</button></div><p class="page-note">Actualiza el estado de cada orden desde el centro de despacho. Las ubicaciones se consultan en Google Maps; no se rastrea GPS continuo.</p><article class="panel"><h2>Asignar orden al portal de choferes</h2><p class="page-note">El chofer crea su cuenta y comparte su identificador. Verifica su identidad antes de asignarle una orden.</p><form id="formDriverAccess" class="form mini"><label>Orden<select id="portalService" required></select></label><label>ID de cuenta del chofer<input id="portalDriverId" required placeholder="UUID de su portal"></label><button class="btn primary" type="submit">Asignar</button></form><p id="portalAdminMsg" role="status"></p><div class="table-wrap"><table id="tblPortalAssignments"></table></div><h2>Últimas actualizaciones</h2><div id="portalEvents" class="list"></div></article><div id="dispatchSummary" class="module-summary"></div><div id="dispatchBoard" class="dispatch-grid"></div></section>
 <section id="clientes" class="view hidden">
       <div class="head"><h2>Clientes</h2><button form="formClient" class="btn primary">Guardar</button></div>
       <form id="formClient" class="form"><input type="hidden" id="cId"><label>Nombre<input id="cName" required></label><label>Teléfono<input id="cPhone"></label><label>Email<input id="cEmail" type="email"></label><label>Municipio<input id="cCity"></label><label>Tarifa por milla personalizada (opcional)<input id="cMileRate" type="number" step="0.01" min="0" placeholder="Tarifa general"></label><label class="wide">Dirección<input id="cAddress"></label></form>
@@ -168,10 +168,10 @@
       </article>
     </section>
 
-    <section id="cierres" class="view hidden"><div class="head"><h2>Cierre semanal</h2><button id="btnSaveClose" class="btn primary" type="button">Guardar cierre</button></div><p class="page-note">Resumen contable de jueves a miércoles inclusive. El siguiente jueves abre un nuevo período. Los cierres guardados son instantáneas, no pagos automáticos.</p><div class="form mini"><label>Inicio (jueves)<input id="weekStart" type="date"></label><label>Hasta (miércoles)<input id="weekEnd" type="date" readonly></label><button class="btn secondary" id="btnWeekCurrent" type="button">Semana actual</button><button class="btn ghost" id="btnPrintClose" type="button">PDF del período</button></div><div id="weekKpis" class="module-summary"></div><div class="panel"><h2>Detalle por chofer</h2><div class="table-wrap"><table id="tblWeekDrivers"></table></div></div><div class="panel"><h2>Historial de cierres</h2><div class="table-wrap"><table id="tblClosings"></table></div></div></section>
-<section id="evidencias" class="view hidden"><div class="head"><h2>Evidencias de servicio</h2></div><p class="page-note">Añade una fotografía comprimida y una constancia escrita. La firma digital y los archivos de alta resolución requieren el módulo de almacenamiento dedicado.</p><form id="formEvidence" class="form"><label>Servicio<select id="evService" required></select></label><label>Nombre de quien recibe<input id="evSigner" required maxlength="100"></label><label>Foto (opcional)<input id="evPhoto" type="file" accept="image/jpeg,image/png,image/webp"></label><label class="wide">Constancia / notas<textarea id="evNote" required maxlength="1000"></textarea></label><button class="btn primary" type="submit">Guardar evidencia</button></form><div class="panel"><div class="table-wrap"><table id="tblEvidence"></table></div></div></section>
+    <section id="cierres" class="view hidden"><div class="head"><h2>Cierre semanal</h2><button id="btnSaveClose" class="btn primary" type="button">Guardar cierre</button></div><p class="page-note">Cierre de jueves a jueves: desde las 00:00 del jueves hasta antes de las 00:00 del siguiente jueves (Puerto Rico). Los cierres guardados son instantáneas, no pagos automáticos.</p><div class="form mini"><label>Inicio (jueves)<input id="weekStart" type="date"></label><label>Corte (jueves, excluido)<input id="weekEnd" type="date" readonly></label><button class="btn secondary" id="btnWeekCurrent" type="button">Semana actual</button><button class="btn ghost" id="btnPrintClose" type="button">PDF del período</button></div><div id="weekKpis" class="module-summary"></div><div class="panel"><h2>Detalle por chofer</h2><div class="table-wrap"><table id="tblWeekDrivers"></table></div></div><div class="panel"><h2>Historial de cierres</h2><div class="table-wrap"><table id="tblClosings"></table></div></div></section>
+<section id="evidencias" class="view hidden"><div class="head"><h2>Evidencias de servicio</h2></div><p class="page-note">Añade una fotografía comprimida y una constancia escrita. Captura una firma electrónica manuscrita con consentimiento, nombre y fecha. Las fotos se comprimen para conservar espacio.</p><form id="formEvidence" class="form"><label>Servicio<select id="evService" required></select></label><label>Nombre de quien recibe<input id="evSigner" required maxlength="100"></label><label>Foto (opcional)<input id="evPhoto" type="file" accept="image/jpeg,image/png,image/webp"></label><label class="wide">Constancia / notas<textarea id="evNote" required maxlength="1000"></textarea></label><div class="wide"><label>Firma electrónica (opcional)<canvas id="signaturePad" width="640" height="180" aria-label="Área de firma"></canvas></label><button type="button" class="btn secondary" id="btnClearSignature">Limpiar firma</button><label class="consent-row"><input type="checkbox" id="signatureConsent"> La persona acepta firmar electrónicamente esta constancia.</label></div><button class="btn primary" type="submit">Guardar evidencia</button></form><div class="panel"><div class="table-wrap"><table id="tblEvidence"></table></div></div></section>
 <section id="reportes" class="view hidden">
-      <div class="report-grid"><button id="pdfInvoices" class="report">PDF Reporte de Facturas</button><button id="pdfDrivers" class="report">PDF Reporte de Choferes</button><button id="exportCsv" class="report">Exportar CSV Servicios</button><button id="btnBackup" class="report">Backup JSON</button><label class="report file">Restaurar respaldo V18<input id="fileImport" type="file" accept="application/json"></label><button id="btnDemo" class="report hidden" type="button">Cargar Demo</button></div>
+      <div class="report-grid"><button id="pdfInvoices" class="report">PDF Reporte de Facturas</button><button id="pdfDrivers" class="report">PDF Reporte de Choferes</button><button id="exportCsv" class="report">Exportar CSV Servicios</button><button id="btnBackup" class="report">Backup JSON</button><label class="report file">Restaurar respaldo de Supabase<input id="fileImport" type="file" accept="application/json"></label><button id="btnDemo" class="report hidden" type="button">Cargar Demo</button></div>
     </section>
 
     <section id="config" class="view hidden">
@@ -187,8 +187,8 @@
         <label>Registro / ID<input id="cfgTaxId" placeholder="Opcional"></label>
         <label>Representante<input id="cfgRep" placeholder="Nombre autorizado"></label>
         <label>IVU %<input id="cfgTaxRate" type="number" step="0.01" value="0"></label>
-        <label>Tarifa por milla<input id="cfgMile" type="number" step="0.01"></label>
-        <button id="btnRemoveLogo" type="button" class="btn ghost">Quitar Logo</button>
+        <label>Enlace de cobro Stripe (opcional)<input id="cfgPaymentLink" type="url" placeholder="https://buy.stripe.com/..."></label><label>Tarifa por milla<input id="cfgMile" type="number" step="0.01"></label>
+        <button id="btnInstallTransport" type="button" class="btn secondary">Instalar aplicación</button><button id="btnRemoveLogo" type="button" class="btn ghost">Quitar Logo</button>
       </form>
       <div class="panel muted"><p>Estado del sistema: <strong id="systemState">Inicializando</strong></p></div>
       <div class="panel danger-zone"><h2>Zona de Reset</h2><p class="muted">Borra datos locales y en Supabase para comenzar limpio. Haz backup antes.</p><button id="btnResetSystem" type="button" class="btn danger">Reset Total del Sistema</button></div>
@@ -197,6 +197,6 @@
       </main>
     </div>
   </div>
-  <script type="module" src="app.js?v=18"></script>
+  <script type="module" src="app.js?v=19"></script>
 </body>
 </html>
