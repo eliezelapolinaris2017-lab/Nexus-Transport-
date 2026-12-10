@@ -1,3 +1,4 @@
+import { createWorkspaces } from "./workspaces.js?v=20";
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.102.0/+esm";
 const supabase = createClient("https://puxzsxhrlghbzatzsiyg.supabase.co", "sb_publishable_u0gjKD7XY4z5v5B1-vKFww_0EYGuX22", {auth:{storageKey:"nexus-transport-auth-v17",persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
 const TABLE = "transport_workspace_state";
@@ -297,7 +298,7 @@ function actionBtns(key, id) { return `<div class="actions"><button class="miniB
 
 function render() {
   recomputeInvoicePaid();
-  renderOptions(); renderDashboard(); renderTables(); renderFinance(); renderConfig(); renderDispatch(); renderWeekly(); renderEvidence(); updateServiceQuote(); renderPortalOptions();
+  renderOptions(); renderDashboard(); renderTables(); renderFinance(); renderConfig(); renderDispatch(); renderWeekly(); renderEvidence(); updateServiceQuote(); renderPortalOptions(); workspaceTools.render();
 }
 function renderOptions() {
   options("sClient", state.clients, x => x.name); options("evService", state.services, x=>x.no+" · "+clientName(x.clientId));
@@ -573,7 +574,7 @@ function bind() {
   $("sDate").value = today(); $("payDate").value = today(); $("retDate").value = today(); $("cfDate").value = today();
 }
 function openView(id) { document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("active", b.dataset.view===id)); document.querySelectorAll(".view").forEach(v=>v.classList.toggle("hidden", v.id!==id)); const active=document.querySelector(`#tabs button[data-view="${id}"] span`); const filterBar=document.querySelector(".filters"); if(filterBar)filterBar.hidden=!["dashboard","servicios"].includes(id); document.querySelectorAll("#tabs button").forEach(b=>b.setAttribute("aria-current",b.dataset.view===id?"page":"false")); window.scrollTo(0,0); if($("pageTitle") && active) $("pageTitle").textContent=active.textContent; $("sidebar")?.classList.remove("open"); $("sidebarOverlay")?.classList.remove("open"); render(); }
-function edit(key,id) { const x = find(state[key], id); if (!x) return; const fill = pairs => pairs.forEach(([a,b]) => $(a).value = b ?? ""); if(key==="clients"){fill([["cId",id],["cName",x.name],["cPhone",x.phone],["cEmail",x.email],["cCity",x.city],["cAddress",x.address],["cMileRate",x.mileRate]]);openView("clientes");} if(key==="drivers"){fill([["dId",id],["dName",x.name],["dPhone",x.phone],["dPct",x.pct],["dRet",x.retention],["dLic",x.lic],["dStatus",x.status]]);openView("choferes");} if(key==="providers"){fill([["pId",id],["pName",x.name],["pPct",x.pct],["pPhone",x.phone],["pStatus",x.status]]);openView("proveedores");} if(key==="vehicles"){fill([["vId",id],["vUnit",x.unit],["vPlate",x.plate],["vVin",x.vin],["vExp",x.exp],["vStatus",x.status]]);openView("flota");} if(key==="services"){fill([["sId",id],["sDate",x.date],["sClient",x.clientId],["sDriver",x.driverId],["sProvider",x.providerId],["sVehicle",x.vehicleId],["sOrigin",x.origin],["sDest",x.dest],["sType",x.type],["sRate",x.mileRate??state.cfg.mileRate],["sDispatch",x.dispatchStatus||"Asignado"],["sBase",x.base],["sMiles",x.miles],["sTolls",x.tolls],["sExpenses",x.expenses],["sStatus",x.status],["sNotes",x.notes]]); if($("sMiles")) $("sMiles").dataset.auto="0"; openView("servicios"); updateRouteEstimate(false);} if(key==="cashflow"){fill([["cfId",id],["cfDate",x.date],["cfType",x.type],["cfCategory",x.category],["cfMethod",x.method],["cfAmount",x.amount],["cfDetail",x.detail]]);openView("pagos");} }
+function edit(key,id) { const x = find(state[key], id); if (!x) return; const fill = pairs => pairs.forEach(([a,b]) => $(a).value = b ?? ""); if(key==="clients"){fill([["cId",id],["cName",x.name],["cPhone",x.phone],["cEmail",x.email],["cCity",x.city],["cAddress",x.address],["cMileRate",x.mileRate]]);openView("clientes");} if(key==="drivers"){fill([["dId",id],["dName",x.name],["dPhone",x.phone],["dPct",x.pct],["dRet",x.retention],["dLic",x.lic],["dStatus",x.status]]);openView("choferes");} if(key==="providers"){fill([["pId",id],["pName",x.name],["pPct",x.pct],["pPhone",x.phone],["pStatus",x.status]]);openView("proveedores");} if(key==="vehicles"){fill([["vId",id],["vUnit",x.unit],["vPlate",x.plate],["vVin",x.vin],["vExp",x.exp],["vStatus",x.status]]);openView("flota");} if(key==="services"){fill([["sId",id],["sDate",x.date],["sClient",x.clientId],["sDriver",x.driverId],["sProvider",x.providerId],["sVehicle",x.vehicleId],["sOrigin",x.origin],["sDest",x.dest],["sType",x.type],["sRate",x.mileRate??state.cfg.mileRate],["sDispatch",x.dispatchStatus||"Asignado"],["sBase",x.base],["sMiles",x.miles],["sTolls",x.tolls],["sExpenses",x.expenses],["sStatus",x.status],["sNotes",x.notes]]); if($("sMiles")) $("sMiles").dataset.auto="0"; openView("servicios"); updateRouteEstimate(false);} if(key==="cashflow"){fill([["cfId",id],["cfDate",x.date],["cfType",x.type],["cfCategory",x.category],["cfMethod",x.method],["cfAmount",x.amount],["cfDetail",x.detail]]);openView("caja");}  workspaceTools.showForm(key); }
 function backup() { const blob = new Blob([JSON.stringify({format:"nexus-transport-supabase-v18",ownerId:currentUser?.id,state},null,2)], {type:"application/json"}); const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `nexus-transport-backup-${today()}.json`; a.click(); URL.revokeObjectURL(a.href); }
 async function importBackup(e) {
   const f=e.target.files[0]; e.target.value=""; if(!f||!currentUser)return;
@@ -778,5 +779,7 @@ function bindPro(){
  supabase.auth.onAuthStateChange((event)=>{if(event==="SIGNED_OUT"){clearSignature();portalGeneration++;$("tblPortalAssignments").replaceChildren();$("portalEvents").replaceChildren();}});
 }
 
-bind(); bindModern(); bindPro(); render(); initSupabase();
+const workspaceTools=createWorkspaces({state:()=>state,num,money,cents,today,escapeHtml,serviceTotal,invBalance,serviceIsCommissionable,filteredServices,driverBalance,driverBalances,addPdfHeader,currentThursday,edit,openView});
+bind(); bindModern(); bindPro(); workspaceTools.bind(); render(); initSupabase();
+supabase.auth.onAuthStateChange((event)=>{if(event==="SIGNED_OUT")workspaceTools.reset();});
 if("serviceWorker" in navigator && location.protocol==="https:") navigator.serviceWorker.register("./transport-sw.js").catch(console.error);
